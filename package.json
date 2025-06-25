@@ -1,7 +1,7 @@
 {
-  "name": "typescript-library-template",
+  "name": "remark-github-markdown-alerts",
   "version": "0.0.1",
-  "description": "A neg4n's template for creating TypeScript libraries",
+  "description": "An unifiedjs (remark) plugin to convert GitHub Markdown alerts syntax into actual UI",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.esm.js",
@@ -40,9 +40,13 @@
     "*.{js,ts,json}": "biome check --write --no-errors-on-unmatched"
   },
   "keywords": [
-    "typescript",
-    "library",
-    "template"
+    "remark",
+    "rehype",
+    "markdown",
+    "unified",
+    "unifiedjs",
+    "remarkrehype",
+    "gfm"
   ],
   "author": {
     "email": "neg4n@icloud.com",
@@ -54,6 +58,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.2",
     "@biomejs/biome": "2.0.4",
+    "@hono/node-server": "^1.14.4",
     "@rollup/plugin-commonjs": "^28.0.6",
     "@rollup/plugin-node-resolve": "^16.0.1",
     "@rollup/plugin-terser": "^0.4.4",
@@ -64,14 +69,31 @@
     "@semantic-release/github": "11.0.3",
     "@semantic-release/npm": "12.0.1",
     "@semantic-release/release-notes-generator": "14.0.3",
+    "@types/hast": "^3.0.4",
+    "@types/mdast": "^4.0.4",
+    "@types/unist": "^3.0.3",
+    "@vitest/coverage-v8": "^3.2.4",
+    "hono": "^4.8.2",
     "husky": "9.1.7",
     "lint-staged": "16.1.2",
+    "rehype-stringify": "^10.0.1",
+    "remark": "^15.0.1",
+    "remark-rehype": "^11.1.2",
     "rollup": "^4.44.0",
     "rollup-plugin-dts": "^6.2.1",
     "semantic-release": "24.2.5",
+    "trough": "^2.2.0",
     "tslib": "^2.8.1",
     "type-fest": "^4.41.0",
     "typescript": "^5.8.3",
+    "unified": "^11.0.5",
+    "unist-util-is": "^6.0.0",
+    "unist-util-visit-parents": "^6.0.1",
+    "vfile": "^6.0.3",
+    "vfile-message": "^4.0.2",
     "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "unist-util-visit": "^5.0.0"
   }
 }
