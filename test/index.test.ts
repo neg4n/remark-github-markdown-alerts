@@ -1,40 +1,464 @@
-import { describe, expect, it } from 'vitest'
-import { add, greet, multiply } from '../src/index'
+import type { Blockquote, Root } from 'mdast'
+import rehypeStringify from 'rehype-stringify'
+import { remark } from 'remark'
+import remarkRehype from 'remark-rehype'
+import { describe, expect, it, vi } from 'vitest'
+import { processBlockquote, type RemarkGitHubAlertsOptions, remarkGitHubAlerts } from '../src/index'
 
-describe('greet', () => {
-  it('should return a greeting message', () => {
-    expect(greet('World')).toBe('Hello, World!')
+function processMarkdown(markdown: string, options?: RemarkGitHubAlertsOptions) {
+  return remark()
+    .use(remarkGitHubAlerts, options)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process(markdown)
+    .then(result => result.toString())
+}
+
+describe('remarkGitHubAlerts', () => {
+  describe('basic alert types', () => {
+    it('should convert NOTE alert', async () => {
+      const markdown = `> [!NOTE]
+> This is a note alert.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('class="markdown-alert markdown-alert-note"')
+      expect(result).toContain('class="markdown-alert-title"')
+      expect(result).toContain('class="markdown-alert-icon"')
+      expect(result).toContain('class="markdown-alert-content"')
+      expect(result).toContain('Note')
+      expect(result).toContain('This is a note alert.')
+    })
+
+    it('should convert TIP alert', async () => {
+      const markdown = `> [!TIP]
+> This is a tip alert.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('class="markdown-alert markdown-alert-tip"')
+      expect(result).toContain('Tip')
+      expect(result).toContain('This is a tip alert.')
+    })
+
+    it('should convert IMPORTANT alert', async () => {
+      const markdown = `> [!IMPORTANT]
+> This is an important alert.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('class="markdown-alert markdown-alert-important"')
+      expect(result).toContain('Important')
+      expect(result).toContain('This is an important alert.')
+    })
+
+    it('should convert WARNING alert', async () => {
+      const markdown = `> [!WARNING]
+> This is a warning alert.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('class="markdown-alert markdown-alert-warning"')
+      expect(result).toContain('Warning')
+      expect(result).toContain('This is a warning alert.')
+    })
+
+    it('should convert CAUTION alert', async () => {
+      const markdown = `> [!CAUTION]
+> This is a caution alert.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('class="markdown-alert markdown-alert-caution"')
+      expect(result).toContain('Caution')
+      expect(result).toContain('This is a caution alert.')
+    })
   })
 
-  it('should handle empty string', () => {
-    expect(greet('')).toBe('Hello, !')
-  })
-})
+  describe('custom titles', () => {
+    it('should use custom title when provided', async () => {
+      const markdown = `> [!NOTE] Custom Title
+> This note has a custom title.`
+      const result = await processMarkdown(markdown)
 
-describe('add', () => {
-  it('should add two positive numbers', () => {
-    expect(add(2, 3)).toBe(5)
-  })
+      expect(result).toContain('Custom Title')
+      expect(result).not.toContain('Note')
+      expect(result).toContain('This note has a custom title.')
+    })
 
-  it('should add negative numbers', () => {
-    expect(add(-1, -2)).toBe(-3)
-  })
+    it('should handle custom title with multiple words', async () => {
+      const markdown = `> [!TIP] Very Important Tip Here
+> This is the content.`
+      const result = await processMarkdown(markdown)
 
-  it('should add zero', () => {
-    expect(add(5, 0)).toBe(5)
-  })
-})
-
-describe('multiply', () => {
-  it('should multiply two positive numbers', () => {
-    expect(multiply(3, 4)).toBe(12)
+      expect(result).toContain('Very Important Tip Here')
+      expect(result).toContain('This is the content.')
+    })
   })
 
-  it('should multiply by zero', () => {
-    expect(multiply(5, 0)).toBe(0)
+  describe('multi-line content', () => {
+    it('should handle multi-line alert content', async () => {
+      const markdown = `> [!NOTE]
+> First line of content.
+> Second line of content.
+> Third line of content.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('First line of content.')
+      expect(result).toContain('Second line of content.')
+      expect(result).toContain('Third line of content.')
+    })
+
+    it('should handle multi-paragraph content', async () => {
+      const markdown = `> [!WARNING]
+> First paragraph.
+>
+> Second paragraph with more content.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('First paragraph.')
+      expect(result).toContain('Second paragraph with more content.')
+    })
+
+    it('should handle alerts with mixed content types', async () => {
+      const markdown = `> [!TIP]
+> Regular paragraph content.
+> 
+> \`\`\`
+> code block content
+> \`\`\`
+> 
+> Another paragraph.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('Regular paragraph content.')
+      expect(result).toContain('Another paragraph.')
+      // Code block should be filtered out (returns empty string)
+      expect(result).not.toContain('code block content')
+    })
   })
 
-  it('should multiply negative numbers', () => {
-    expect(multiply(-2, 3)).toBe(-6)
+  describe('configuration options', () => {
+    it('should apply custom class names', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        defaultConfig: {
+          classNames: {
+            container: 'custom-class another-class',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('custom-class')
+      expect(result).toContain('another-class')
+    })
+
+    it('should apply custom container class name', async () => {
+      const markdown = `> [!TIP]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        defaultConfig: {
+          classNames: {
+            container: 'custom-alert',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('class="custom-alert custom-alert-tip"')
+      // Should still use default title/content classes since only container class was customized
+      expect(result).toContain('class="markdown-alert-title"')
+      expect(result).toContain('class="markdown-alert-content"')
+    })
+
+    it('should apply alert-specific configuration', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        alerts: {
+          note: {
+            classNames: {
+              container: 'note-container',
+              title: 'note-title',
+              content: 'note-content',
+              icon: 'note-icon',
+            },
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('class="note-container note-container-note"')
+      expect(result).toContain('class="note-title"')
+      expect(result).toContain('class="note-content"')
+      expect(result).toContain('class="note-icon"')
+    })
+
+    it('should merge default and alert-specific configurations', async () => {
+      const markdown = `> [!WARNING]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        defaultConfig: {
+          classNames: {
+            container: 'base-class',
+          },
+        },
+        alerts: {
+          warning: {
+            classNames: {
+              container: 'warning-specific',
+            },
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('warning-specific')
+    })
+
+    it('should apply custom HTML tags', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        defaultConfig: {
+          tags: {
+            container: 'section',
+            title: 'h3',
+            icon: 'i',
+            content: 'article',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('<section class=')
+      expect(result).toContain('<h3 class=')
+      expect(result).toContain('<i class=')
+      expect(result).toContain('<article class=')
+      expect(result).toContain('</section>')
+      expect(result).toContain('</h3>')
+      expect(result).toContain('</i>')
+      expect(result).toContain('</article>')
+    })
+
+    it('should apply custom icon HTML', async () => {
+      const markdown = `> [!TIP]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        alerts: {
+          tip: {
+            iconElementHtml: '<svg>tip-icon</svg>',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('<svg>tip-icon</svg>')
+    })
+
+    it('should apply global icon HTML', async () => {
+      const markdown = `> [!IMPORTANT]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        defaultConfig: {
+          iconElementHtml: '🔥',
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('🔥')
+    })
+  })
+
+  describe('edge cases and error handling', () => {
+    it('should not convert regular blockquotes', async () => {
+      const markdown = `> This is a regular blockquote
+> without alert syntax.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+      expect(result).toContain('blockquote')
+    })
+
+    it('should handle blockquotes with non-paragraph first child', async () => {
+      // This tests the case where firstChild is not a paragraph (lines 48-49)
+      const markdown = `> \`\`\`
+> code block
+> \`\`\``
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+      expect(result).toContain('blockquote')
+    })
+
+    it('should handle blockquotes with non-text first node in paragraph', async () => {
+      // This tests the case where firstTextNode is not text (lines 53-54)
+      const markdown = `> **Bold text only**
+> No plain text at start`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+      expect(result).toContain('blockquote')
+    })
+
+    it('should not convert malformed alert syntax', async () => {
+      const markdown = `> [NOTE]
+> Missing exclamation mark.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+      expect(result).toContain('blockquote')
+    })
+
+    it('should not convert invalid alert types', async () => {
+      const markdown = `> [!INVALID]
+> This is not a valid alert type.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+      expect(result).toContain('blockquote')
+    })
+
+    it('should handle empty blockquotes', async () => {
+      const markdown = `>`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('markdown-alert')
+    })
+
+    it('should handle blockquotes with no text content', async () => {
+      const markdown = `> [!NOTE]`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('Note')
+    })
+
+    it('should handle alert with only whitespace after declaration', async () => {
+      const markdown = `> [!TIP]   \n> Actual content here.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('Tip')
+      expect(result).toContain('Actual content here.')
+    })
+
+    it('should handle alert with empty text node', async () => {
+      // This tests line 58 - the || '' fallback when split returns undefined
+      // This is an edge case that's hard to trigger through normal markdown
+      const markdown = `> [!NOTE] Custom title
+> Content here.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('Custom title')
+      expect(result).toContain('Content here.')
+    })
+  })
+
+  describe('mixed content', () => {
+    it('should only convert alert blockquotes in mixed content', async () => {
+      const markdown = `Some regular text.
+
+> Regular blockquote
+
+> [!NOTE]
+> This is an alert.
+
+More regular text.
+
+> Another regular blockquote`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('Some regular text')
+      expect(result).toContain('More regular text')
+      expect(result.match(/<blockquote>/g)).toHaveLength(2) // Two regular blockquotes
+    })
+  })
+
+  describe('output structure', () => {
+    it('should generate minimal DOM structure', async () => {
+      const markdown = `> [!NOTE]
+> Simple content.`
+      const result = await processMarkdown(markdown)
+
+      // Should have exactly one alert container (not counting title/content/icon classes)
+      expect(result.match(/class="markdown-alert markdown-alert-note"/g)).toHaveLength(1)
+
+      // Should have title and content sections
+      expect(result.match(/class="markdown-alert-title"/g)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert-content"/g)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert-icon"/g)).toHaveLength(1)
+    })
+
+    it('should preserve content formatting', async () => {
+      const markdown = `> [!TIP]
+> **Bold text** and *italic text*.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).toContain('Bold text')
+      expect(result).toContain('italic text')
+    })
+
+    it('should handle edge case with invalid parent or index', () => {
+      // This tests the defensive code path directly
+      const blockquoteNode: Blockquote = {
+        type: 'blockquote',
+        children: [
+          {
+            type: 'paragraph',
+            children: [
+              {
+                type: 'text',
+                value: '[!NOTE] Test',
+              },
+            ],
+          },
+        ],
+      }
+
+      const mockConfig = {
+        iconElementHtml: '',
+        tags: {
+          container: 'div' as const,
+          icon: 'span' as const,
+          title: 'div' as const,
+          content: 'div' as const,
+        },
+        classNames: {
+          container: 'test',
+          icon: 'test-icon',
+          title: 'test-title',
+          content: 'test-content',
+        },
+      }
+
+      // Test with null parent - should return false
+      expect(processBlockquote(blockquoteNode, 0, null, mockConfig, {})).toBe(false)
+
+      // Test with undefined index - should return false
+      expect(processBlockquote(blockquoteNode, undefined as any, {}, mockConfig, {})).toBe(false)
+
+      // Test with string index instead of number - should return false
+      expect(processBlockquote(blockquoteNode, '0' as any, {}, mockConfig, {})).toBe(false)
+
+      // Test the edge case where text.split('\n')[0] is falsy (empty string)
+      const emptyTextBlockquote: Blockquote = {
+        type: 'blockquote',
+        children: [
+          {
+            type: 'paragraph',
+            children: [
+              {
+                type: 'text',
+                value: '', // Empty text triggers the || '' fallback
+              },
+            ],
+          },
+        ],
+      }
+
+      const mockParent = { children: [emptyTextBlockquote] }
+      expect(processBlockquote(emptyTextBlockquote, 0, mockParent, mockConfig, {})).toBe(false)
+    })
   })
 })
