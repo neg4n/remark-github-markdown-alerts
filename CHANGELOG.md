@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.1.0...v1.1.1) (2025-06-26)
+
+
+### Bug Fixes
+
+* proper assign of html custom icon node ([1d9d832](https://github.com/neg4n/remark-github-markdown-alerts/commit/1d9d83284730155fd1484028d7ab708d7ebf4609))
+
 # [1.1.0](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.0.0...v1.1.0) (2025-06-26)
 
 

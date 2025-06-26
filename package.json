@@ -1,6 +1,6 @@
 {
   "name": "remark-github-markdown-alerts",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "An unifiedjs (remark) plugin to convert GitHub Markdown alerts syntax into actual UI",
   "type": "module",
   "main": "./dist/index.cjs",
