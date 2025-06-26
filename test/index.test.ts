@@ -1,9 +1,15 @@
-import type { Blockquote, Root } from 'mdast'
+import type { Blockquote } from 'mdast'
 import rehypeStringify from 'rehype-stringify'
 import { remark } from 'remark'
 import remarkRehype from 'remark-rehype'
-import { describe, expect, it, vi } from 'vitest'
-import { processBlockquote, type RemarkGitHubAlertsOptions, remarkGitHubAlerts } from '../src/index'
+import { describe, expect, it } from 'vitest'
+import {
+  processBlockquote,
+  processBlockquoteAsComponent,
+  processBlockquoteAsHtml,
+  type RemarkGitHubAlertsOptions,
+  remarkGitHubAlerts,
+} from '../src/index'
 
 function processMarkdown(markdown: string, options?: RemarkGitHubAlertsOptions) {
   return remark()
@@ -14,8 +20,113 @@ function processMarkdown(markdown: string, options?: RemarkGitHubAlertsOptions) 
     .then(result => result.toString())
 }
 
+function processMarkdownComponent(markdown: string, options?: RemarkGitHubAlertsOptions) {
+  return remark()
+    .use(remarkGitHubAlerts, { ...options, mode: 'component' })
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process(markdown)
+    .then(result => result.toString())
+}
+
+function processMarkdownWithFileData(
+  markdown: string,
+  fileData: Record<string, unknown>,
+  options?: RemarkGitHubAlertsOptions
+) {
+  return remark()
+    .use(remarkGitHubAlerts, options)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process({ value: markdown, data: fileData })
+    .then(result => result.toString())
+}
+
 describe('remarkGitHubAlerts', () => {
-  describe('basic alert types', () => {
+  describe('mode detection', () => {
+    it('should detect component mode from reactMarkdown file data', async () => {
+      const markdown = `> [!NOTE]
+> This is a note alert.`
+      const result = await processMarkdownWithFileData(markdown, { reactMarkdown: true })
+
+      expect(result).toContain('data-alert-type="note"')
+      expect(result).toContain('class="markdown-alert')
+    })
+
+    it('should detect component mode from mdx file data', async () => {
+      const markdown = `> [!TIP]
+> This is a tip.`
+      const result = await processMarkdownWithFileData(markdown, { mdx: true })
+
+      expect(result).toContain('data-alert-type="tip"')
+    })
+
+    it('should detect component mode from .mdx file extension', async () => {
+      const markdown = `> [!WARNING]
+> This is a warning.`
+      const result = await remark()
+        .use(remarkGitHubAlerts)
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(rehypeStringify, { allowDangerousHtml: true })
+        .process({ value: markdown, path: 'test.mdx' })
+        .then(result => result.toString())
+
+      expect(result).toContain('data-alert-type="warning"')
+    })
+
+    it('should detect component mode when allowDangerousHtml is false', async () => {
+      const markdown = `> [!IMPORTANT]
+> This is important.`
+      const result = await processMarkdownWithFileData(markdown, { allowDangerousHtml: false })
+
+      expect(result).toContain('data-alert-type="important"')
+    })
+
+    it('should default to html mode when no special file data is present', async () => {
+      const markdown = `> [!CAUTION]
+> This is a caution.`
+      const result = await processMarkdown(markdown)
+
+      expect(result).not.toContain('data-alert-type')
+      expect(result).not.toContain('className')
+      expect(result).toContain('class="markdown-alert')
+    })
+  })
+
+  describe('explicit mode configuration', () => {
+    it('should use component mode when explicitly set', async () => {
+      const markdown = `> [!NOTE]
+> Component mode test.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="note"')
+      expect(result).toContain('class="markdown-alert')
+    })
+
+    it('should use html mode when explicitly set', async () => {
+      const markdown = `> [!NOTE]
+> HTML mode test.`
+      const result = await processMarkdown(markdown, { mode: 'html' })
+
+      expect(result).not.toContain('data-alert-type')
+      expect(result).not.toContain('className')
+      expect(result).toContain('class="markdown-alert')
+    })
+
+    it('should override auto-detection when mode is explicitly set', async () => {
+      const markdown = `> [!NOTE]
+> Override test.`
+      const result = await processMarkdownWithFileData(
+        markdown,
+        { reactMarkdown: true },
+        { mode: 'html' }
+      )
+
+      expect(result).not.toContain('data-alert-type')
+      expect(result).toContain('class="markdown-alert')
+    })
+  })
+  describe('basic alert types (HTML mode)', () => {
     it('should convert NOTE alert', async () => {
       const markdown = `> [!NOTE]
 > This is a note alert.`
@@ -70,7 +181,67 @@ describe('remarkGitHubAlerts', () => {
     })
   })
 
-  describe('custom titles', () => {
+  describe('basic alert types (Component mode)', () => {
+    it('should convert NOTE alert to component structure', async () => {
+      const markdown = `> [!NOTE]
+> This is a note alert.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="note"')
+      expect(result).toContain('class="markdown-alert markdown-alert-note"')
+      expect(result).toContain('class="markdown-alert-title"')
+      expect(result).toContain('class="markdown-alert-icon"')
+      expect(result).toContain('class="markdown-alert-content"')
+      expect(result).toContain('Note')
+      expect(result).toContain('This is a note alert.')
+    })
+
+    it('should convert TIP alert to component structure', async () => {
+      const markdown = `> [!TIP]
+> This is a tip alert.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="tip"')
+      expect(result).toContain('class="markdown-alert markdown-alert-tip"')
+      expect(result).toContain('Tip')
+      expect(result).toContain('This is a tip alert.')
+    })
+
+    it('should convert IMPORTANT alert to component structure', async () => {
+      const markdown = `> [!IMPORTANT]
+> This is an important alert.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="important"')
+      expect(result).toContain('class="markdown-alert markdown-alert-important"')
+      expect(result).toContain('Important')
+      expect(result).toContain('This is an important alert.')
+    })
+
+    it('should convert WARNING alert to component structure', async () => {
+      const markdown = `> [!WARNING]
+> This is a warning alert.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="warning"')
+      expect(result).toContain('class="markdown-alert markdown-alert-warning"')
+      expect(result).toContain('Warning')
+      expect(result).toContain('This is a warning alert.')
+    })
+
+    it('should convert CAUTION alert to component structure', async () => {
+      const markdown = `> [!CAUTION]
+> This is a caution alert.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('data-alert-type="caution"')
+      expect(result).toContain('class="markdown-alert markdown-alert-caution"')
+      expect(result).toContain('Caution')
+      expect(result).toContain('This is a caution alert.')
+    })
+  })
+
+  describe('custom titles (HTML mode)', () => {
     it('should use custom title when provided', async () => {
       const markdown = `> [!NOTE] Custom Title
 > This note has a custom title.`
@@ -88,6 +259,29 @@ describe('remarkGitHubAlerts', () => {
 
       expect(result).toContain('Very Important Tip Here')
       expect(result).toContain('This is the content.')
+    })
+  })
+
+  describe('custom titles (Component mode)', () => {
+    it('should use custom title when provided', async () => {
+      const markdown = `> [!NOTE] Custom Title
+> This note has a custom title.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('Custom Title')
+      expect(result).not.toContain('Note')
+      expect(result).toContain('This note has a custom title.')
+      expect(result).toContain('data-alert-type="note"')
+    })
+
+    it('should handle custom title with multiple words', async () => {
+      const markdown = `> [!TIP] Very Important Tip Here
+> This is the content.`
+      const result = await processMarkdownComponent(markdown)
+
+      expect(result).toContain('Very Important Tip Here')
+      expect(result).toContain('This is the content.')
+      expect(result).toContain('data-alert-type="tip"')
     })
   })
 
@@ -134,7 +328,7 @@ describe('remarkGitHubAlerts', () => {
     })
   })
 
-  describe('configuration options', () => {
+  describe('configuration options (HTML mode)', () => {
     it('should apply custom class names', async () => {
       const markdown = `> [!NOTE]
 > Test content.`
@@ -265,6 +459,110 @@ describe('remarkGitHubAlerts', () => {
       const result = await processMarkdown(markdown, options)
 
       expect(result).toContain('🔥')
+    })
+  })
+
+  describe('configuration options (Component mode)', () => {
+    it('should apply custom class names in component mode', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        mode: 'component',
+        defaultConfig: {
+          classNames: {
+            container: 'custom-class another-class',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('class="custom-class')
+      expect(result).toContain('another-class')
+      expect(result).toContain('data-alert-type="note"')
+    })
+
+    it('should apply custom container class name in component mode', async () => {
+      const markdown = `> [!TIP]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        mode: 'component',
+        defaultConfig: {
+          classNames: {
+            container: 'custom-alert',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('class="custom-alert custom-alert-tip"')
+      expect(result).toContain('class="markdown-alert-title"')
+      expect(result).toContain('class="markdown-alert-content"')
+    })
+
+    it('should apply alert-specific configuration in component mode', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        mode: 'component',
+        alerts: {
+          note: {
+            classNames: {
+              container: 'note-container',
+              title: 'note-title',
+              content: 'note-content',
+              icon: 'note-icon',
+            },
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('class="note-container note-container-note"')
+      expect(result).toContain('class="note-title"')
+      expect(result).toContain('class="note-content"')
+      expect(result).toContain('class="note-icon"')
+    })
+
+    it('should apply custom HTML tags in component mode', async () => {
+      const markdown = `> [!NOTE]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        mode: 'component',
+        defaultConfig: {
+          tags: {
+            container: 'section',
+            title: 'h3',
+            icon: 'i',
+            content: 'article',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('<section ')
+      expect(result).toContain('<h3 ')
+      expect(result).toContain('<i ')
+      expect(result).toContain('<article ')
+      expect(result).toContain('</section>')
+      expect(result).toContain('</h3>')
+      expect(result).toContain('</i>')
+      expect(result).toContain('</article>')
+    })
+
+    it('should apply custom icon HTML in component mode', async () => {
+      const markdown = `> [!TIP]
+> Test content.`
+      const options: RemarkGitHubAlertsOptions = {
+        mode: 'component',
+        alerts: {
+          tip: {
+            iconElementHtml: '<svg>tip-icon</svg>',
+          },
+        },
+      }
+      const result = await processMarkdown(markdown, options)
+
+      expect(result).toContain('tip-icon')
     })
   })
 
@@ -399,7 +697,7 @@ More regular text.
       expect(result).toContain('italic text')
     })
 
-    it('should handle edge case with invalid parent or index', () => {
+    it('should handle edge case with invalid parent or index in HTML mode', () => {
       // This tests the defensive code path directly
       const blockquoteNode: Blockquote = {
         type: 'blockquote',
@@ -433,13 +731,24 @@ More regular text.
       }
 
       // Test with null parent - should return false
-      expect(processBlockquote(blockquoteNode, 0, null, mockConfig, {})).toBe(false)
+      expect(processBlockquote(blockquoteNode, 0, null, mockConfig, {}, 'html')).toBe(false)
 
       // Test with undefined index - should return false
-      expect(processBlockquote(blockquoteNode, undefined as any, {}, mockConfig, {})).toBe(false)
+      expect(
+        processBlockquote(
+          blockquoteNode,
+          undefined as unknown as number,
+          {},
+          mockConfig,
+          {},
+          'html'
+        )
+      ).toBe(false)
 
       // Test with string index instead of number - should return false
-      expect(processBlockquote(blockquoteNode, '0' as any, {}, mockConfig, {})).toBe(false)
+      expect(
+        processBlockquote(blockquoteNode, '0' as unknown as number, {}, mockConfig, {}, 'html')
+      ).toBe(false)
 
       // Test the edge case where text.split('\n')[0] is falsy (empty string)
       const emptyTextBlockquote: Blockquote = {
@@ -458,7 +767,101 @@ More regular text.
       }
 
       const mockParent = { children: [emptyTextBlockquote] }
-      expect(processBlockquote(emptyTextBlockquote, 0, mockParent, mockConfig, {})).toBe(false)
+      expect(processBlockquote(emptyTextBlockquote, 0, mockParent, mockConfig, {}, 'html')).toBe(
+        false
+      )
+    })
+
+    it('should handle edge case with invalid parent or index in component mode', () => {
+      const blockquoteNode: Blockquote = {
+        type: 'blockquote',
+        children: [
+          {
+            type: 'paragraph',
+            children: [
+              {
+                type: 'text',
+                value: '[!NOTE] Test',
+              },
+            ],
+          },
+        ],
+      }
+
+      const mockConfig = {
+        iconElementHtml: '',
+        tags: {
+          container: 'div' as const,
+          icon: 'span' as const,
+          title: 'div' as const,
+          content: 'div' as const,
+        },
+        classNames: {
+          container: 'test',
+          icon: 'test-icon',
+          title: 'test-title',
+          content: 'test-content',
+        },
+      }
+
+      // Test with null parent - should return false
+      expect(processBlockquote(blockquoteNode, 0, null, mockConfig, {}, 'component')).toBe(false)
+
+      // Test with undefined index - should return false
+      expect(
+        processBlockquote(
+          blockquoteNode,
+          undefined as unknown as number,
+          {},
+          mockConfig,
+          {},
+          'component'
+        )
+      ).toBe(false)
+
+      // Test with string index instead of number - should return false
+      expect(
+        processBlockquote(blockquoteNode, '0' as unknown as number, {}, mockConfig, {}, 'component')
+      ).toBe(false)
+    })
+
+    it('should test individual processing functions', () => {
+      const blockquoteNode: Blockquote = {
+        type: 'blockquote',
+        children: [
+          {
+            type: 'paragraph',
+            children: [
+              {
+                type: 'text',
+                value: '[!NOTE] Test',
+              },
+            ],
+          },
+        ],
+      }
+
+      const mockConfig = {
+        iconElementHtml: '',
+        tags: {
+          container: 'div' as const,
+          icon: 'span' as const,
+          title: 'div' as const,
+          content: 'div' as const,
+        },
+        classNames: {
+          container: 'test',
+          icon: 'test-icon',
+          title: 'test-title',
+          content: 'test-content',
+        },
+      }
+
+      // Test HTML processing function directly
+      expect(processBlockquoteAsHtml(blockquoteNode, 0, null, mockConfig, {})).toBe(false)
+
+      // Test component processing function directly
+      expect(processBlockquoteAsComponent(blockquoteNode, 0, null, mockConfig, {})).toBe(false)
     })
   })
 })

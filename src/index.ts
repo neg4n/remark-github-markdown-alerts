@@ -2,6 +2,7 @@ import type { Blockquote, Html, Paragraph, PhrasingContent, Root, Text } from 'm
 import type { PartialDeep } from 'type-fest'
 import type { Plugin } from 'unified'
 import { visit } from 'unist-util-visit'
+import type { VFile } from 'vfile'
 
 type HtmlElement =
   | 'html'
@@ -143,9 +144,12 @@ export type AlertsConfig = {
   caution?: PartialDeep<AlertConfig>
 }
 
+export type RenderMode = 'html' | 'component' | 'auto'
+
 export type RemarkGitHubAlertsOptions = {
   alerts?: AlertsConfig
   defaultConfig?: PartialDeep<AlertConfig>
+  mode?: RenderMode
 }
 
 const ALERT_TYPES = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'] as const
@@ -228,6 +232,26 @@ function escapeHtml(text: string): string {
   return result
 }
 
+function detectRenderMode(file?: VFile): RenderMode {
+  if (!file) return 'html'
+
+  const data = file.data || {}
+
+  if (data['reactMarkdown'] === true) {
+    return 'component'
+  }
+
+  if (data['mdx'] === true || file.extname === '.mdx') {
+    return 'component'
+  }
+
+  if (data['allowDangerousHtml'] === false) {
+    return 'component'
+  }
+
+  return 'html'
+}
+
 function extractTextContent(node: PhrasingContent): string {
   if (node.type === 'text') {
     return node.value
@@ -236,6 +260,70 @@ function extractTextContent(node: PhrasingContent): string {
     return node.children.map(extractTextContent).join('')
   }
   return ''
+}
+
+function createAlertComponent(
+  type: AlertType,
+  title: string,
+  children: Blockquote['children'],
+  config: AlertConfig
+): Record<string, unknown> {
+  const alertTypeKey = type.toLowerCase() as Lowercase<AlertType>
+  const containerClasses = [
+    config.classNames.container,
+    `${config.classNames.container}-${alertTypeKey}`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const iconChildren = config.iconElementHtml
+    ? [{ type: 'text', value: config.iconElementHtml }]
+    : []
+
+  return {
+    type: config.tags.container,
+    data: {
+      hName: config.tags.container,
+      hProperties: {
+        className: containerClasses,
+        'data-alert-type': alertTypeKey,
+      },
+    },
+    children: [
+      {
+        type: config.tags.title,
+        data: {
+          hName: config.tags.title,
+          hProperties: {
+            className: config.classNames.title,
+          },
+        },
+        children: [
+          {
+            type: config.tags.icon,
+            data: {
+              hName: config.tags.icon,
+              hProperties: {
+                className: config.classNames.icon,
+              },
+            },
+            children: iconChildren,
+          },
+          { type: 'text', value: title },
+        ],
+      },
+      {
+        type: config.tags.content,
+        data: {
+          hName: config.tags.content,
+          hProperties: {
+            className: config.classNames.content,
+          },
+        },
+        children: children,
+      },
+    ],
+  }
 }
 
 function createAlertHtml(
@@ -288,21 +376,7 @@ function mergeConfig(
   }
 }
 
-export function processBlockquote(
-  node: Blockquote,
-  index: number | undefined,
-  parent: unknown,
-  baseConfig: AlertConfig,
-  alerts: AlertsConfig
-): boolean {
-  if (!parent || typeof index !== 'number') return false
-
-  const alertInfo = isAlertBlockquote(node)
-  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) return false
-
-  const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
-  const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
-
+function processBlockquoteContent(node: Blockquote): Blockquote['children'] {
   const firstParagraph = node.children[0] as Paragraph
   const firstTextNode = firstParagraph.children[0] as Text
   const alertDeclarationMatch = firstTextNode.value.match(
@@ -323,6 +397,61 @@ export function processBlockquote(
       }
     }
   }
+
+  return node.children
+}
+
+export function processBlockquoteAsComponent(
+  node: Blockquote,
+  index: number | undefined,
+  parent: unknown,
+  baseConfig: AlertConfig,
+  alerts: AlertsConfig
+): boolean {
+  if (!parent || typeof index !== 'number') return false
+
+  const alertInfo = isAlertBlockquote(node)
+  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) return false
+
+  const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
+  const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
+
+  const processedChildren = processBlockquoteContent(node)
+  const componentNode = createAlertComponent(
+    alertInfo.type,
+    alertInfo.title,
+    processedChildren,
+    alertConfig
+  )
+
+  if (
+    parent &&
+    typeof parent === 'object' &&
+    'children' in parent &&
+    Array.isArray(parent.children)
+  ) {
+    parent.children[index] = componentNode as unknown as Blockquote
+  }
+
+  return true
+}
+
+export function processBlockquoteAsHtml(
+  node: Blockquote,
+  index: number | undefined,
+  parent: unknown,
+  baseConfig: AlertConfig,
+  alerts: AlertsConfig
+): boolean {
+  if (!parent || typeof index !== 'number') return false
+
+  const alertInfo = isAlertBlockquote(node)
+  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) return false
+
+  const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
+  const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
+
+  processBlockquoteContent(node)
 
   const contentHtml = node.children
     .map(child => {
@@ -353,13 +482,29 @@ export function processBlockquote(
   return true
 }
 
+export function processBlockquote(
+  node: Blockquote,
+  index: number | undefined,
+  parent: unknown,
+  baseConfig: AlertConfig,
+  alerts: AlertsConfig,
+  mode: RenderMode = 'html'
+): boolean {
+  if (mode === 'component') {
+    return processBlockquoteAsComponent(node, index, parent, baseConfig, alerts)
+  }
+  return processBlockquoteAsHtml(node, index, parent, baseConfig, alerts)
+}
+
 export const remarkGitHubAlerts: Plugin<[RemarkGitHubAlertsOptions?], Root> = (options = {}) => {
-  const { alerts = {}, defaultConfig } = options
+  const { alerts = {}, defaultConfig, mode = 'auto' } = options
   const baseConfig = mergeConfig(DEFAULT_CONFIG, defaultConfig)
 
-  return tree => {
+  return (tree, file) => {
+    const renderMode = mode === 'auto' ? detectRenderMode(file) : mode
+
     visit(tree, 'blockquote', (node: Blockquote, index, parent) => {
-      processBlockquote(node, index, parent, baseConfig, alerts)
+      processBlockquote(node, index, parent, baseConfig, alerts, renderMode)
     })
 
     return tree
