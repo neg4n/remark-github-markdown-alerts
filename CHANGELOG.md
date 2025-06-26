@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.0.0...v1.1.0) (2025-06-26)
+
+
+### Features
+
+* introduce rendering modes ([f79ad48](https://github.com/neg4n/remark-github-markdown-alerts/commit/f79ad48a63eb743d2600e3658c8d82012a96fab6))
+
 # 1.0.0 (2025-06-25)
 
 
