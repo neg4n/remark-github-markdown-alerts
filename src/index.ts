@@ -1,6 +1,12 @@
-import type { Blockquote, Html, Paragraph, PhrasingContent, Root, Text } from 'mdast'
+import type { ElementContent } from 'hast'
+import { fromHtml } from 'hast-util-from-html'
+import { toHtml } from 'hast-util-to-html'
+import { h } from 'hastscript'
+import type { Blockquote, Html, Paragraph, Root, Text } from 'mdast'
+import { toString as mdastToString } from 'mdast-util-to-string'
 import type { PartialDeep } from 'type-fest'
 import type { Plugin } from 'unified'
+import { u } from 'unist-builder'
 import { visit } from 'unist-util-visit'
 import type { VFile } from 'vfile'
 
@@ -216,50 +222,49 @@ function isAlertBlockquote(node: Blockquote): {
   }
 }
 
-function escapeHtml(text: string): string {
-  const replacements = [
-    ['&', '&amp;'],
-    ['<', '&lt;'],
-    ['>', '&gt;'],
-    ['"', '&quot;'],
-    ["'", '&#039;'],
-  ] as const
-
-  let result = text
-  for (const [char, entity] of replacements) {
-    result = result.replaceAll(char, entity)
-  }
-  return result
-}
+// Removed: Using hast-util-to-html instead of custom escapeHtml function
 
 function detectRenderMode(file?: VFile): RenderMode {
   if (!file) return 'html'
 
   const data = file.data || {}
 
-  if (data['reactMarkdown'] === true) {
+  if (data.reactMarkdown === true) {
     return 'component'
   }
 
-  if (data['mdx'] === true || file.extname === '.mdx') {
+  if (data.mdx === true || file.extname === '.mdx') {
     return 'component'
   }
 
-  if (data['allowDangerousHtml'] === false) {
+  if (data.allowDangerousHtml === false) {
     return 'component'
   }
 
   return 'html'
 }
 
-function extractTextContent(node: PhrasingContent): string {
-  if (node.type === 'text') {
-    return node.value
+// Removed: Using mdast-util-to-string instead of custom extractTextContent function
+
+function parseIconHtml(iconHtml: string): Array<{ type: 'html'; value: string }> {
+  if (!iconHtml || !iconHtml.trim()) {
+    return []
   }
-  if ('children' in node && node.children && Array.isArray(node.children)) {
-    return node.children.map(extractTextContent).join('')
+
+  try {
+    // Validate HTML structure but return as raw HTML node for component mode compatibility
+    const hastTree = fromHtml(iconHtml, { fragment: true })
+
+    if (hastTree.type === 'root' && hastTree.children && hastTree.children.length > 0) {
+      return [{ type: 'html', value: iconHtml }]
+    }
+
+    return []
+  } catch (error) {
+    // If parsing fails, warn and skip the icon
+    console.warn('Invalid HTML in icon configuration, skipping icon:', error)
+    return []
   }
-  return ''
 }
 
 function createAlertComponent(
@@ -276,55 +281,62 @@ function createAlertComponent(
     .filter(Boolean)
     .join(' ')
 
-  // For component mode, we need to include raw HTML as an html node type
-  const iconChildren = config.iconElementHtml
-    ? [{ type: 'html', value: config.iconElementHtml }]
-    : []
+  // Parse icon HTML into HAST nodes
+  const iconChildren = parseIconHtml(config.iconElementHtml)
 
-  return {
-    type: config.tags.container,
-    data: {
-      hName: config.tags.container,
-      hProperties: {
-        className: containerClasses,
-        'data-alert-type': alertTypeKey,
+  // Use unist-builder for cleaner node creation
+  return u(
+    config.tags.container,
+    {
+      data: {
+        hName: config.tags.container,
+        hProperties: {
+          className: containerClasses,
+          'data-alert-type': alertTypeKey,
+        },
       },
     },
-    children: [
-      {
-        type: config.tags.title,
-        data: {
-          hName: config.tags.title,
-          hProperties: {
-            className: config.classNames.title,
+    [
+      u(
+        config.tags.title,
+        {
+          data: {
+            hName: config.tags.title,
+            hProperties: {
+              className: config.classNames.title,
+            },
           },
         },
-        children: [
-          {
-            type: config.tags.icon,
-            data: {
-              hName: config.tags.icon,
-              hProperties: {
-                className: config.classNames.icon,
+        [
+          u(
+            config.tags.icon,
+            {
+              data: {
+                hName: config.tags.icon,
+                hProperties: {
+                  className: config.classNames.icon,
+                },
               },
             },
-            children: iconChildren,
-          },
-          { type: 'text', value: title },
-        ],
-      },
-      {
-        type: config.tags.content,
-        data: {
-          hName: config.tags.content,
-          hProperties: {
-            className: config.classNames.content,
+            iconChildren
+          ),
+          u('text', title),
+        ]
+      ),
+      u(
+        config.tags.content,
+        {
+          data: {
+            hName: config.tags.content,
+            hProperties: {
+              className: config.classNames.content,
+            },
           },
         },
-        children: children,
-      },
-    ],
-  }
+        children
+      ),
+    ]
+  )
 }
 
 function createAlertHtml(
@@ -343,15 +355,43 @@ function createAlertHtml(
 
   const iconHtml = config.iconElementHtml || DEFAULT_ICONS[alertTypeKey]
 
-  return `<${config.tags.container} class="${escapeHtml(containerClasses)}">
-  <${config.tags.title} class="${escapeHtml(config.classNames.title)}">
-    <${config.tags.icon} class="${escapeHtml(config.classNames.icon)}">${iconHtml}</${config.tags.icon}>
-    ${escapeHtml(title)}
-  </${config.tags.title}>
-  <${config.tags.content} class="${escapeHtml(config.classNames.content)}">
-    ${content}
-  </${config.tags.content}>
-</${config.tags.container}>`
+  // For HTML mode, create HAST nodes directly from HTML
+  let iconElements: ElementContent[] = []
+  if (iconHtml) {
+    try {
+      const hastTree = fromHtml(iconHtml, { fragment: true })
+      if (hastTree.type === 'root' && hastTree.children) {
+        iconElements = hastTree.children.filter(
+          (child): child is ElementContent => child.type === 'element' || child.type === 'text'
+        )
+      }
+    } catch (error) {
+      console.warn('Invalid HTML in icon configuration, skipping icon:', error)
+    }
+  }
+
+  // Use hastscript to create HAST tree structure
+  const titleElement = h(config.tags.title, { class: config.classNames.title }, [
+    h(config.tags.icon, { class: config.classNames.icon }, iconElements),
+    title,
+  ])
+
+  const contentElement = h(config.tags.content, { class: config.classNames.content })
+  // Manually add raw content to avoid hastscript type issues
+  ;(contentElement as unknown as { children: Array<{ type: string; value: string }> }).children = [
+    { type: 'raw', value: content },
+  ]
+
+  // For HTML mode, don't include data attributes (as expected by tests)
+  const containerElement = h(
+    config.tags.container,
+    {
+      class: containerClasses,
+    },
+    [titleElement, contentElement]
+  )
+
+  return toHtml(containerElement, { allowDangerousHtml: true })
 }
 
 function mergeConfig(
@@ -457,8 +497,10 @@ export function processBlockquoteAsHtml(
   const contentHtml = node.children
     .map(child => {
       if (child.type === 'paragraph') {
-        const textContent = child.children.map(extractTextContent).join('')
-        return `<p>${escapeHtml(textContent)}</p>`
+        // Use mdast-util-to-string instead of custom extractTextContent
+        const textContent = mdastToString(child)
+        // Use hastscript and hast-util-to-html for proper HTML generation
+        return toHtml(h('p', textContent))
       }
       return ''
     })
@@ -466,10 +508,8 @@ export function processBlockquoteAsHtml(
 
   const alertHtml = createAlertHtml(alertInfo.type, alertInfo.title, contentHtml, alertConfig)
 
-  const htmlNode: Html = {
-    type: 'html',
-    value: alertHtml,
-  }
+  // Use unist-builder for consistent node creation
+  const htmlNode = u('html', alertHtml) as Html
 
   if (
     parent &&
