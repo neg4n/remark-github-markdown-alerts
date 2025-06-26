@@ -1,3 +1,15 @@
+# [1.2.0](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.1.1...v1.2.0) (2025-06-26)
+
+
+### Bug Fixes
+
+* resolve invalid typings issue ([1ba0734](https://github.com/neg4n/remark-github-markdown-alerts/commit/1ba0734921c7d52b7c8a7311b8a34e0673cad26a))
+
+
+### Features
+
+* rewrite the ast building using unified utils ([b1a9b58](https://github.com/neg4n/remark-github-markdown-alerts/commit/b1a9b5802fe7109cf840a4210542d20024f0a117))
+
 ## [1.1.1](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.1.0...v1.1.1) (2025-06-26)
 
 
