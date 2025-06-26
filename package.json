@@ -94,6 +94,11 @@
     "vitest": "3.2.4"
   },
   "dependencies": {
+    "hast-util-from-html": "^2.0.3",
+    "hast-util-to-html": "^9.0.5",
+    "hastscript": "^9.0.1",
+    "mdast-util-to-string": "^4.0.0",
+    "unist-builder": "^4.0.0",
     "unist-util-visit": "^5.0.0"
   }
 }

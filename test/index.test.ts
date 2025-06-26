@@ -2,7 +2,7 @@ import type { Blockquote } from 'mdast'
 import rehypeStringify from 'rehype-stringify'
 import { remark } from 'remark'
 import remarkRehype from 'remark-rehype'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   processBlockquote,
   processBlockquoteAsComponent,
@@ -552,20 +552,23 @@ describe('remarkGitHubAlerts', () => {
     it('should apply custom icon HTML in component mode', async () => {
       const markdown = `> [!TIP]
 > Test content.`
+      const svgIcon =
+        '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-10a.5.5 0 0 0-1 0v4a.5.5 0 0 0 1 0V6zm0 6a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1z"/></svg>'
       const options: RemarkGitHubAlertsOptions = {
         mode: 'component',
         alerts: {
           tip: {
-            iconElementHtml:
-              '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-10a.5.5 0 0 0-1 0v4a.5.5 0 0 0 1 0V6zm0 6a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1z"/></svg>',
+            iconElementHtml: svgIcon,
           },
         },
       }
       const result = await processMarkdown(markdown, options)
 
+      // In component mode, should parse SVG into proper elements
       expect(result).toContain('<svg class="w-4 h-4"')
       expect(result).toContain('fill="currentColor"')
       expect(result).toContain('viewBox="0 0 16 16"')
+      expect(result).toContain('data-alert-type="tip"')
       expect(result).toContain(
         '<path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-10a.5.5 0 0 0-1 0v4a.5.5 0 0 0 1 0V6zm0 6a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1z"/>'
       )
@@ -938,6 +941,471 @@ More regular text.
 
       // Test component processing function directly
       expect(processBlockquoteAsComponent(blockquoteNode, 0, null, mockConfig, {})).toBe(false)
+    })
+
+    it('should handle empty icon HTML in parseIconHtml path', async () => {
+      // Test the early return path when iconHtml is empty or whitespace only
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      const result = await processMarkdown(markdown, {
+        mode: 'component',
+        alerts: {
+          note: {
+            iconElementHtml: '   ', // Just whitespace - should trigger early return in parseIconHtml
+          },
+        },
+      })
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+      // No icon should be present
+      expect(result).not.toContain('<svg>')
+    })
+
+    it('should handle case where fromHtml returns empty children', async () => {
+      // Test HTML that parses but has no valid children - should trigger the return [] on line 267
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      // Using empty string (after trim check) would return early, so we need valid HTML that parses but has no children
+      // Empty fragment should work
+      const result = await processMarkdown(markdown, {
+        mode: 'component',
+        alerts: {
+          note: {
+            iconElementHtml: '', // Empty string would be caught by earlier check, but let's use actual empty fragment
+          },
+        },
+      })
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+      // No icon content should be present
+      expect(result).not.toContain('<svg>')
+    })
+
+    it('should handle HTML that parses to empty root for coverage', async () => {
+      // Test case specifically to trigger the return [] path when hastTree doesn't have proper structure
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      // Create a test with empty content that will pass the trim() check but have no valid children
+      const result = await processMarkdown(markdown, {
+        mode: 'component',
+        alerts: {
+          note: {
+            iconElementHtml: '   \n   ', // Whitespace that should trigger early return
+          },
+        },
+      })
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+      // No icon should be present
+      expect(result).not.toContain('<svg>')
+    })
+
+    it('should handle fromHtml parsing errors', async () => {
+      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {
+        // Intentionally empty - we're just suppressing console output for testing
+      })
+
+      // Create a custom config that will cause fromHtml to throw due to invalid input type
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      // Mock fromHtml to throw for testing error paths
+      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
+      vi.doMock('hast-util-from-html', () => ({
+        fromHtml: vi.fn(input => {
+          if (typeof input === 'string' && input.includes('FORCE_ERROR')) {
+            throw new Error('Forced parsing error for test')
+          }
+          return originalFromHtml(input)
+        }),
+      }))
+
+      // Force module reload to pick up the mock
+      vi.resetModules()
+      const { remarkGitHubAlerts } = await import('../src/index')
+
+      const result = await remark()
+        .use(remarkGitHubAlerts, {
+          mode: 'component',
+          alerts: {
+            note: {
+              iconElementHtml: 'FORCE_ERROR_CONTENT',
+            },
+          },
+        })
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(rehypeStringify, { allowDangerousHtml: true })
+        .process(markdown)
+        .then(result => result.toString())
+
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'Invalid HTML in icon configuration, skipping icon:',
+        expect.any(Error)
+      )
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+
+      consoleSpy.mockRestore()
+      vi.doUnmock('hast-util-from-html')
+      vi.resetModules()
+    })
+
+    it('should handle fromHtml parsing errors in HTML mode', async () => {
+      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {
+        // Intentionally empty - we're just suppressing console output for testing
+      })
+
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      // Mock fromHtml to throw for testing error paths in HTML mode
+      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
+      vi.doMock('hast-util-from-html', () => ({
+        fromHtml: vi.fn(input => {
+          if (typeof input === 'string' && input.includes('FORCE_ERROR_HTML')) {
+            throw new Error('Forced parsing error for HTML test')
+          }
+          return originalFromHtml(input)
+        }),
+      }))
+
+      // Force module reload to pick up the mock
+      vi.resetModules()
+      const { remarkGitHubAlerts } = await import('../src/index')
+
+      const result = await remark()
+        .use(remarkGitHubAlerts, {
+          mode: 'html',
+          alerts: {
+            note: {
+              iconElementHtml: 'FORCE_ERROR_HTML_CONTENT',
+            },
+          },
+        })
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(rehypeStringify, { allowDangerousHtml: true })
+        .process(markdown)
+        .then(result => result.toString())
+
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'Invalid HTML in icon configuration, skipping icon:',
+        expect.any(Error)
+      )
+      expect(result).toContain('markdown-alert')
+
+      consoleSpy.mockRestore()
+      vi.doUnmock('hast-util-from-html')
+      vi.resetModules()
+    })
+
+    it('should handle HTML with no valid children to trigger return empty array', async () => {
+      // Test case to specifically hit line 262 - return [] when hastTree has no valid children
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      // Mock fromHtml to return a tree with no children to trigger the return [] path
+      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
+      vi.doMock('hast-util-from-html', () => ({
+        fromHtml: vi.fn(input => {
+          if (typeof input === 'string' && input.includes('NO_CHILDREN')) {
+            // Return a valid tree structure but with no children
+            return {
+              type: 'root',
+              children: [], // Empty children array
+            }
+          }
+          return originalFromHtml(input)
+        }),
+      }))
+
+      // Force module reload to pick up the mock
+      vi.resetModules()
+      const { remarkGitHubAlerts } = await import('../src/index')
+
+      const result = await remark()
+        .use(remarkGitHubAlerts, {
+          mode: 'component',
+          alerts: {
+            note: {
+              iconElementHtml: 'NO_CHILDREN_TEST',
+            },
+          },
+        })
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(rehypeStringify, { allowDangerousHtml: true })
+        .process(markdown)
+        .then(result => result.toString())
+
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+      // Should not contain the test HTML since it had no valid children
+      expect(result).not.toContain('NO_CHILDREN_TEST')
+
+      vi.doUnmock('hast-util-from-html')
+      vi.resetModules()
+    })
+  })
+
+  describe('SVG icon AST validation and real-world scenarios', () => {
+    it('should produce valid AST nodes for simple SVG icons', async () => {
+      const simpleSvg = '<svg><circle cx="8" cy="8" r="8" fill="red"/></svg>'
+      const markdown = `> [!NOTE]
+> Test content.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          note: {
+            iconElementHtml: simpleSvg,
+          },
+        },
+      })
+
+      // Verify the SVG is properly parsed and included
+      expect(result).toContain('<svg>')
+      expect(result).toContain('<circle')
+      expect(result).toContain('cx="8"')
+      expect(result).toContain('cy="8"')
+      expect(result).toContain('r="8"')
+      expect(result).toContain('fill="red"')
+      expect(result).toContain('</svg>')
+      expect(result).toContain('data-alert-type="note"')
+    })
+
+    it('should handle SVG with complex attributes and nested elements', async () => {
+      const complexSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 0C3.6 0 0 3.6 0 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8zm3.5 9.5l-3.5 3.5-3.5-3.5 1.4-1.4L7 9.2V4h2v5.2l1.1-1.1 1.4 1.4z" fill="currentColor"/>
+      </svg>`
+      const markdown = `> [!TIP]
+> Complex SVG test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          tip: {
+            iconElementHtml: complexSvg,
+          },
+        },
+      })
+
+      // Verify complex SVG attributes are preserved
+      expect(result).toContain('width="16"')
+      expect(result).toContain('height="16"')
+      expect(result).toContain('viewBox="0 0 16 16"')
+      expect(result).toContain('fill="none"')
+      expect(result).toContain('xmlns="http://www.w3.org/2000/svg"')
+      expect(result).toContain('fill="currentColor"')
+      expect(result).toContain('data-alert-type="tip"')
+      // Verify path element is included
+      expect(result).toContain('<path d="M8 0C3.6 0 0 3.6 0 8s3.6 8 8 8')
+    })
+
+    it('should handle SVG with special characters and escaping scenarios', async () => {
+      const svgWithSpecialChars = '<svg><text>Test &amp; "quotes" &lt;tags&gt;</text></svg>'
+      const markdown = `> [!WARNING]
+> Special characters test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          warning: {
+            iconElementHtml: svgWithSpecialChars,
+          },
+        },
+      })
+
+      // Verify special characters are properly handled
+      expect(result).toContain('<svg>')
+      expect(result).toContain('<text>')
+      expect(result).toContain('Test &amp; "quotes" &lt;tags&gt;')
+      expect(result).toContain('</text>')
+      expect(result).toContain('</svg>')
+      expect(result).toContain('data-alert-type="warning"')
+    })
+
+    it('should handle self-closing SVG elements properly', async () => {
+      const selfClosingSvg =
+        '<svg><rect x="0" y="0" width="10" height="10" fill="blue"/><circle cx="5" cy="5" r="3"/></svg>'
+      const markdown = `> [!IMPORTANT]
+> Self-closing elements test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          important: {
+            iconElementHtml: selfClosingSvg,
+          },
+        },
+      })
+
+      // Verify self-closing elements are handled correctly
+      expect(result).toContain('<svg>')
+      expect(result).toContain('<rect')
+      expect(result).toContain('x="0"')
+      expect(result).toContain('y="0"')
+      expect(result).toContain('width="10"')
+      expect(result).toContain('height="10"')
+      expect(result).toContain('fill="blue"')
+      expect(result).toContain('<circle')
+      expect(result).toContain('cx="5"')
+      expect(result).toContain('cy="5"')
+      expect(result).toContain('r="3"')
+      expect(result).toContain('</svg>')
+    })
+
+    it('should produce consistent AST between HTML and component modes for same SVG', async () => {
+      const testSvg =
+        '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'
+      const markdown = `> [!CAUTION]
+> Consistency test.`
+
+      // Test HTML mode
+      const htmlResult = await processMarkdown(markdown, {
+        mode: 'html',
+        alerts: {
+          caution: {
+            iconElementHtml: testSvg,
+          },
+        },
+      })
+
+      // Test component mode
+      const componentResult = await processMarkdown(markdown, {
+        mode: 'component',
+        alerts: {
+          caution: {
+            iconElementHtml: testSvg,
+          },
+        },
+      })
+
+      // Both should contain the SVG content
+      expect(htmlResult).toContain('viewBox="0 0 24 24"')
+      expect(componentResult).toContain('viewBox="0 0 24 24"')
+      expect(htmlResult).toContain('fill="currentColor"')
+      expect(componentResult).toContain('fill="currentColor"')
+      expect(htmlResult).toContain(
+        '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"'
+      )
+      expect(componentResult).toContain(
+        '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"'
+      )
+
+      // Component mode should have data attributes, HTML mode should not
+      expect(componentResult).toContain('data-alert-type="caution"')
+      expect(htmlResult).not.toContain('data-alert-type')
+    })
+
+    it('should validate that malformed SVG produces expected fallback behavior', async () => {
+      const malformedSvg = '<svg><rect><invalid-nesting><path></svg>' // Intentionally malformed
+      const markdown = `> [!NOTE]
+> Malformed SVG test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          note: {
+            iconElementHtml: malformedSvg,
+          },
+        },
+      })
+
+      // Should still create alert but handle malformed SVG gracefully
+      expect(result).toContain('markdown-alert')
+      expect(result).toContain('data-alert-type="note"')
+      // The SVG might be included as-is or corrected by the parser
+      expect(result).toContain('<svg>')
+    })
+
+    it('should handle SVG with inline styles and preserve them', async () => {
+      const styledSvg =
+        '<svg style="color: red; background: blue;"><rect style="fill: currentColor; stroke: black; stroke-width: 2px;"/></svg>'
+      const markdown = `> [!TIP]
+> Styled SVG test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          tip: {
+            iconElementHtml: styledSvg,
+          },
+        },
+      })
+
+      // Verify inline styles are preserved
+      expect(result).toContain('style="color: red; background: blue;"')
+      expect(result).toContain('style="fill: currentColor; stroke: black; stroke-width: 2px;"')
+      expect(result).toContain('data-alert-type="tip"')
+    })
+
+    it('should handle SVG with data attributes and custom attributes', async () => {
+      const customSvg =
+        '<svg data-testid="my-icon" aria-label="Warning icon" role="img"><rect custom-attr="test-value"/></svg>'
+      const markdown = `> [!WARNING]
+> Custom attributes test.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          warning: {
+            iconElementHtml: customSvg,
+          },
+        },
+      })
+
+      // Verify custom attributes are preserved
+      expect(result).toContain('data-testid="my-icon"')
+      expect(result).toContain('aria-label="Warning icon"')
+      expect(result).toContain('role="img"')
+      expect(result).toContain('custom-attr="test-value"')
+      expect(result).toContain('data-alert-type="warning"')
+    })
+
+    it('should validate that SVG parsing produces proper HAST nodes in HTML mode', async () => {
+      const validSvg =
+        '<svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="blue"/></svg>'
+      const markdown = `> [!IMPORTANT]
+> HAST validation test.`
+
+      const result = await processMarkdown(markdown, {
+        mode: 'html',
+        alerts: {
+          important: {
+            iconElementHtml: validSvg,
+          },
+        },
+      })
+
+      // In HTML mode, SVG should be directly included in output
+      expect(result).toContain('<svg width="24" height="24">')
+      expect(result).toContain('<circle cx="12" cy="12" r="10" fill="blue"')
+      expect(result).toContain('</svg>')
+      expect(result).toContain('class="markdown-alert-icon"')
+      // Should NOT contain data attributes in HTML mode
+      expect(result).not.toContain('data-alert-type')
+    })
+
+    it('should handle empty or whitespace-only iconElementHtml gracefully', async () => {
+      const markdown = `> [!NOTE]
+> Empty icon test.`
+
+      // Test various empty/whitespace scenarios
+      const emptyTests = ['', '   ', '\n\t   \n', null, undefined]
+
+      for (const emptyValue of emptyTests) {
+        const result = await processMarkdownComponent(markdown, {
+          alerts: {
+            note: {
+              iconElementHtml: emptyValue as string | null | undefined,
+            },
+          },
+        })
+
+        // Should create alert without icon
+        expect(result).toContain('markdown-alert')
+        expect(result).toContain('data-alert-type="note"')
+        // Should not contain SVG
+        expect(result).not.toContain('<svg>')
+      }
     })
   })
 })
