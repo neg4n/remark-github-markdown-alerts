@@ -10,11 +10,12 @@ Transform GitHub-style markdown alerts into HTML using the [unified][unified] ec
 ## Features
 
 - 🎯 **GitHub compatibility** - Renders `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, and `[!CAUTION]` alerts
+- 🔄 **Dual rendering modes** - Smart auto-detection for HTML and component-based pipelines (react-markdown, MDX)
 - 🛡️ **100% test coverage** - Comprehensive test suite
 - 🔧 **Maximum extensibility** - Configure HTML elements, class names, and custom icons per alert type
 - 🎨 **Unstyled by default** - No opinionated CSS, works with any design system
 - 📦 **TypeScript support** - Batteries included with typed HTML tags and more
-- 🔧 **[Unified][unified] ecosystem** - Works with remark, rehype and can be easily used with [react-markdown][react-markdown]
+- 🔧 **[Unified][unified] ecosystem** - Works with remark, rehype and seamlessly integrates with [react-markdown][react-markdown] and MDX
 
 ## Installation
 
@@ -27,6 +28,54 @@ pnpm add remark-github-markdown-alerts
 # or
 bun add remark-github-markdown-alerts
 ```
+
+## Rendering Modes
+
+This plugin automatically detects your rendering environment and optimizes output accordingly:
+
+### 🔄 Auto-Detection (Recommended)
+
+The plugin automatically chooses the optimal rendering mode:
+
+- **HTML Mode**: Traditional remark → rehype → HTML pipelines
+- **Component Mode**: react-markdown, MDX, and component-based systems
+
+```ts
+import { remarkGitHubAlerts } from 'remark-github-markdown-alerts'
+
+// Auto-detects the right mode for your setup
+remark().use(remarkGitHubAlerts)
+```
+
+### 🎯 Manual Mode Selection
+
+Override auto-detection when needed:
+
+```ts
+import { remarkGitHubAlerts } from 'remark-github-markdown-alerts'
+
+// Force HTML mode (traditional pipelines)
+remark().use(remarkGitHubAlerts, { mode: 'html' })
+
+// Force component mode (react-markdown, MDX)
+remark().use(remarkGitHubAlerts, { mode: 'component' })
+
+// Auto-detection (default)
+remark().use(remarkGitHubAlerts, { mode: 'auto' })
+```
+
+### 📋 Mode Detection Logic
+
+**Component mode** is automatically triggered when:
+- Using with `react-markdown` 
+- Processing `.mdx` files
+- File data contains `{ mdx: true }`
+- File data contains `{ allowDangerousHtml: false }`
+
+**HTML mode** is used for:
+- Traditional remark → rehype → HTML pipelines
+- Static site generators
+- Server-side rendering without components
 
 ## Usage
 
@@ -52,7 +101,6 @@ const markdown = `
 const result = await processor.process(markdown)
 console.log(result.toString())
 ```
-
 
 ### With React Server Components and custom icons
 
@@ -141,7 +189,7 @@ const result = await processor.process('> [!IMPORTANT]\\n> Critical information 
 
 ## Configuration
 
-The plugin accepts an options object with two main sections:
+The plugin accepts an options object with the following sections:
 
 ### 🎛️ Global Configuration (`defaultConfig`)
 
@@ -152,9 +200,12 @@ import { remarkGitHubAlerts } from 'remark-github-markdown-alerts'
 
 const options = {
   defaultConfig: {
+    // General options
+    mode: "auto"                   // Rendering mode selection
+
     // 🎨 CSS Class Names
     classNames: {
-      container: 'alert',           // Main wrapper class
+      container: 'alert',          // Main wrapper class
       icon: 'alert-icon',          // Icon container class
       title: 'alert-title',        // Title/header class
       content: 'alert-content'     // Content body class
@@ -203,6 +254,15 @@ const processor = remark().use(remarkGitHubAlerts, options)
 
 ### 📋 Configuration Reference
 
+#### Plugin Options
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| **Rendering** | | | |
+| `mode` | `'auto' \| 'html' \| 'component'` | `'auto'` | Rendering mode selection |
+| `defaultConfig` | `PartialDeep<AlertConfig>` | See below | Global configuration for all alerts |
+| `alerts` | `AlertsConfig` | `{}` | Alert-specific configuration overrides |
+
 #### Default Configuration Options
 
 | Property | Type | Default | Description |
@@ -235,10 +295,30 @@ const processor = remark().use(remarkGitHubAlerts, options)
 > [!TIP]
 > Alert-specific configurations merge with the default config, so you only need to specify the properties you want to override.
 
-## Example output
+## Output Differences by Mode
+
+### HTML Mode Output
+
+Traditional HTML structure optimized for static sites and server-side rendering:
 
 ```html
 <div class="markdown-alert markdown-alert-note">
+  <div class="markdown-alert-title">
+    <span class="markdown-alert-icon"></span>
+    Note
+  </div>
+  <div class="markdown-alert-content">
+    <p>Your content here</p>
+  </div>
+</div>
+```
+
+### Component Mode Output
+
+Enhanced structure optimized for react-markdown and MDX with additional metadata:
+
+```html
+<div class="markdown-alert markdown-alert-note" data-alert-type="note">
   <div class="markdown-alert-title">
     <span class="markdown-alert-icon"></span>
     Note
