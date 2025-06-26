@@ -276,8 +276,9 @@ function createAlertComponent(
     .filter(Boolean)
     .join(' ')
 
+  // For component mode, we need to include raw HTML as an html node type
   const iconChildren = config.iconElementHtml
-    ? [{ type: 'text', value: config.iconElementHtml }]
+    ? [{ type: 'html', value: config.iconElementHtml }]
     : []
 
   return {
