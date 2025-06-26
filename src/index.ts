@@ -229,15 +229,15 @@ function detectRenderMode(file?: VFile): RenderMode {
 
   const data = file.data || {}
 
-  if (data.reactMarkdown === true) {
+  if (data['reactMarkdown'] === true) {
     return 'component'
   }
 
-  if (data.mdx === true || file.extname === '.mdx') {
+  if (data['mdx'] === true || file.extname === '.mdx') {
     return 'component'
   }
 
-  if (data.allowDangerousHtml === false) {
+  if (data['allowDangerousHtml'] === false) {
     return 'component'
   }
 

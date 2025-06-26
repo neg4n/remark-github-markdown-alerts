@@ -21,7 +21,8 @@
       "recommended": true,
       "complexity": {
         "noExtraBooleanCast": "error",
-        "noUselessCatch": "error"
+        "noUselessCatch": "error",
+        "useLiteralKeys": "off"
       },
       "correctness": {
         "noConstAssign": "error",
