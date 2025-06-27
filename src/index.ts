@@ -246,17 +246,20 @@ function detectRenderMode(file?: VFile): RenderMode {
 
 // Removed: Using mdast-util-to-string instead of custom extractTextContent function
 
-function parseIconHtml(iconHtml: string): Array<{ type: 'html'; value: string }> {
+function parseIconHtml(iconHtml: string): ElementContent[] {
   if (!iconHtml || !iconHtml.trim()) {
     return []
   }
 
   try {
-    // Validate HTML structure but return as raw HTML node for component mode compatibility
+    // Parse HTML string into proper HAST nodes
     const hastTree = fromHtml(iconHtml, { fragment: true })
 
     if (hastTree.type === 'root' && hastTree.children && hastTree.children.length > 0) {
-      return [{ type: 'html', value: iconHtml }]
+      // Return the actual HAST elements, not raw HTML nodes
+      return hastTree.children.filter(
+        (child): child is ElementContent => child.type === 'element' || child.type === 'text'
+      )
     }
 
     return []
@@ -308,18 +311,15 @@ function createAlertComponent(
           },
         },
         [
-          u(
-            config.tags.icon,
-            {
-              data: {
-                hName: config.tags.icon,
-                hProperties: {
-                  className: config.classNames.icon,
-                },
+          u(config.tags.icon, {
+            data: {
+              hName: config.tags.icon,
+              hProperties: {
+                className: config.classNames.icon,
               },
+              hChildren: iconChildren, // Place HAST nodes in data.hChildren
             },
-            iconChildren
-          ),
+          }),
           u('text', title),
         ]
       ),
