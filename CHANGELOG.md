@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.2.0...v1.2.1) (2025-06-27)
+
+
+### Bug Fixes
+
+* resolve svg being invalidly set as raw nodes ([a46f58b](https://github.com/neg4n/remark-github-markdown-alerts/commit/a46f58b3d075c819966474868f12e8465460b9c2))
+
 # [1.2.0](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.1.1...v1.2.0) (2025-06-26)
 
 
