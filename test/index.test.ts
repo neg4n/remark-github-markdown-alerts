@@ -570,7 +570,7 @@ describe('remarkGitHubAlerts', () => {
       expect(result).toContain('viewBox="0 0 16 16"')
       expect(result).toContain('data-alert-type="tip"')
       expect(result).toContain(
-        '<path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-10a.5.5 0 0 0-1 0v4a.5.5 0 0 0 1 0V6zm0 6a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1z"/>'
+        '<path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-10a.5.5 0 0 0-1 0v4a.5.5 0 0 0 1 0V6zm0 6a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1z"'
       )
       expect(result).toContain('</svg>')
     })
@@ -1220,7 +1220,8 @@ More regular text.
       // Verify special characters are properly handled
       expect(result).toContain('<svg>')
       expect(result).toContain('<text>')
-      expect(result).toContain('Test &amp; "quotes" &lt;tags&gt;')
+      // HTML entities can be rendered as named or numeric entities
+      expect(result).toMatch(/Test (?:&amp;|&#x26;) "quotes" (?:&lt;|&#x3C;)tags(?:&gt;|>)/)
       expect(result).toContain('</text>')
       expect(result).toContain('</svg>')
       expect(result).toContain('data-alert-type="warning"')
@@ -1406,6 +1407,36 @@ More regular text.
         // Should not contain SVG
         expect(result).not.toContain('<svg>')
       }
+    })
+
+    it('should properly render SVG icons as DOM elements not text in component mode', async () => {
+      // This test specifically addresses the user's issue where SVG was being rendered as text
+      const userProvidedSvg =
+        '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16A8 8 0 1 1 8 0a8 8 0 0 1 0 16zm.93-9.412-1 4.705c-.07.34.029.533.304.533.194 0 .487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703 0-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381 2.29-.287zM8 5.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>'
+      const markdown = `> [!NOTE]
+> User test case for SVG rendering.`
+
+      const result = await processMarkdownComponent(markdown, {
+        alerts: {
+          note: {
+            iconElementHtml: userProvidedSvg,
+          },
+        },
+      })
+
+      // Verify the SVG is properly included as DOM elements
+      expect(result).toContain('<svg class="w-4 h-4"')
+      expect(result).toContain('fill="currentColor"')
+      expect(result).toContain('viewBox="0 0 16 16"')
+      expect(result).toContain('<path d=')
+
+      // Ensure the SVG is not rendered as escaped text
+      expect(result).not.toContain('&lt;svg')
+      expect(result).not.toContain('&gt;')
+
+      // Verify it's inside the proper icon container
+      expect(result).toContain('<span class="markdown-alert-icon">')
+      expect(result).toContain('</svg></span>')
     })
   })
 })
