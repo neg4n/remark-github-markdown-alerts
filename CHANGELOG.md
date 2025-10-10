@@ -1,3 +1,10 @@
+## [1.2.2](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.2.1...v1.2.2) (2025-10-10)
+
+
+### Bug Fixes
+
+* remove postinstall script due to npm error ([48aecd6](https://github.com/neg4n/remark-github-markdown-alerts/commit/48aecd660d57961f5313c6673eaeed35be96224a))
+
 ## [1.2.1](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.2.0...v1.2.1) (2025-06-27)
 
 
