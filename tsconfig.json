@@ -32,7 +32,7 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
 
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "allowImportingTsExtensions": false,
@@ -40,7 +40,7 @@
 
     "noEmit": false,
     "preserveConstEnums": true,
-    "preserveSymlinks": true
+    "preserveSymlinks": false
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
