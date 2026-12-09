@@ -51,6 +51,10 @@
     "url": "https://github.com/neg4n"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neg4n/remark-github-markdown-alerts.git"
+  },
   "packageManager": "pnpm@11.28.13",
   "dependencies": {
     "hast-util-from-html": "^2.1.0",
