@@ -10,15 +10,18 @@ const shared = {
   transform: { target: 'es2022' },
 } satisfies RolldownOptions
 
+// src/ is not published, so the maps keep the mappings and leave the source text out.
+const sourcemap = { sourcemap: true, sourcemapExcludeSources: true } as const
+
 export default defineConfig([
   {
     ...shared,
     output: [
-      { file: 'dist/index.esm.js', format: 'esm', sourcemap: true },
+      { file: 'dist/index.esm.js', format: 'esm', ...sourcemap },
       {
         file: 'dist/index.cjs',
         format: 'cjs',
-        sourcemap: true,
+        ...sourcemap,
         exports: 'auto',
         strict: true,
         generatedCode: { symbols: false },
@@ -30,7 +33,7 @@ export default defineConfig([
     output: {
       file: 'dist/index.esm.min.js',
       format: 'esm',
-      sourcemap: true,
+      ...sourcemap,
       minify: { mangleProps: { include: /^_/u } },
     },
   },
