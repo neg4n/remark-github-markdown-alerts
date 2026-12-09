@@ -1,5 +1,12 @@
 # remark-github-markdown-alerts
 
+## 1.2.3
+
+### Patch Changes
+
+- 0b33bb1: Fix the alert body. The space before inline markup is kept, so `> is **bold**` no longer renders as `is<strong>bold</strong>`. The declaration line is removed from the body when the alert has a custom title or a body of several lines, where `[!NOTE]` and the title used to stay in it. A title without content no longer repeats as the body, and a hard break after the declaration no longer starts the body.
+- 7f0d78a: Raise the minimum versions of `hast-util-from-html`, `hast-util-to-html`, `hastscript` and `unist-util-visit`, and build with rolldown. Rendered output and the public API are unchanged. The exported object types are now interfaces, and the type declarations no longer import `type-fest`, so the option types resolve without it installed.
+
 ## 1.2.2 (2025-10-10)
 
 [Compare changes](https://github.com/neg4n/remark-github-markdown-alerts/compare/v1.2.1...v1.2.2)
