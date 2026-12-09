@@ -7,9 +7,9 @@ import {
   processBlockquote,
   processBlockquoteAsComponent,
   processBlockquoteAsHtml,
-  type RemarkGitHubAlertsOptions,
   remarkGitHubAlerts,
 } from '../src/index'
+import type { RemarkGitHubAlertsOptions } from '../src/index'
 
 function processMarkdown(markdown: string, options?: RemarkGitHubAlertsOptions) {
   return remark()
@@ -17,7 +17,7 @@ function processMarkdown(markdown: string, options?: RemarkGitHubAlertsOptions) 
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown)
-    .then(result => result.toString())
+    .then(file => file.toString())
 }
 
 function processMarkdownComponent(markdown: string, options?: RemarkGitHubAlertsOptions) {
@@ -26,7 +26,7 @@ function processMarkdownComponent(markdown: string, options?: RemarkGitHubAlerts
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown)
-    .then(result => result.toString())
+    .then(file => file.toString())
 }
 
 function processMarkdownWithFileData(
@@ -39,10 +39,10 @@ function processMarkdownWithFileData(
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process({ value: markdown, data: fileData })
-    .then(result => result.toString())
+    .then(file => file.toString())
 }
 
-describe('remarkGitHubAlerts', () => {
+describe(remarkGitHubAlerts, () => {
   describe('mode detection', () => {
     it('should detect component mode from reactMarkdown file data', async () => {
       const markdown = `> [!NOTE]
@@ -69,7 +69,7 @@ describe('remarkGitHubAlerts', () => {
         .use(remarkRehype, { allowDangerousHtml: true })
         .use(rehypeStringify, { allowDangerousHtml: true })
         .process({ value: markdown, path: 'test.mdx' })
-        .then(result => result.toString())
+        .then(file => file.toString())
 
       expect(result).toContain('data-alert-type="warning"')
     })
@@ -748,7 +748,8 @@ More regular text.
       expect(result).toContain('markdown-alert')
       expect(result).toContain('Some regular text')
       expect(result).toContain('More regular text')
-      expect(result.match(/<blockquote>/g)).toHaveLength(2) // Two regular blockquotes
+      // Two regular blockquotes
+      expect(result.match(/<blockquote>/gu)).toHaveLength(2)
     })
   })
 
@@ -759,12 +760,12 @@ More regular text.
       const result = await processMarkdown(markdown)
 
       // Should have exactly one alert container (not counting title/content/icon classes)
-      expect(result.match(/class="markdown-alert markdown-alert-note"/g)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert markdown-alert-note"/gu)).toHaveLength(1)
 
       // Should have title and content sections
-      expect(result.match(/class="markdown-alert-title"/g)).toHaveLength(1)
-      expect(result.match(/class="markdown-alert-content"/g)).toHaveLength(1)
-      expect(result.match(/class="markdown-alert-icon"/g)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert-title"/gu)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert-content"/gu)).toHaveLength(1)
+      expect(result.match(/class="markdown-alert-icon"/gu)).toHaveLength(1)
     })
 
     it('should preserve content formatting', async () => {
@@ -838,7 +839,8 @@ More regular text.
             children: [
               {
                 type: 'text',
-                value: '', // Empty text triggers the || '' fallback
+                // Empty text triggers the || '' fallback
+                value: '',
               },
             ],
           },
@@ -952,7 +954,8 @@ More regular text.
         mode: 'component',
         alerts: {
           note: {
-            iconElementHtml: '   ', // Just whitespace - should trigger early return in parseIconHtml
+            // Just whitespace - should trigger early return in parseIconHtml
+            iconElementHtml: '   ',
           },
         },
       })
@@ -974,7 +977,8 @@ More regular text.
         mode: 'component',
         alerts: {
           note: {
-            iconElementHtml: '', // Empty string would be caught by earlier check, but let's use actual empty fragment
+            // Empty string would be caught by earlier check, but let's use actual empty fragment
+            iconElementHtml: '',
           },
         },
       })
@@ -995,7 +999,8 @@ More regular text.
         mode: 'component',
         alerts: {
           note: {
-            iconElementHtml: '   \n   ', // Whitespace that should trigger early return
+            // Whitespace that should trigger early return
+            iconElementHtml: '   \n   ',
           },
         },
       })
@@ -1016,9 +1021,9 @@ More regular text.
 > Test content.`
 
       // Mock fromHtml to throw for testing error paths
-      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
-      vi.doMock('hast-util-from-html', () => ({
-        fromHtml: vi.fn(input => {
+      const { fromHtml: originalFromHtml } = await import('hast-util-from-html')
+      vi.doMock(import('hast-util-from-html'), () => ({
+        fromHtml: vi.fn<typeof originalFromHtml>(input => {
           if (typeof input === 'string' && input.includes('FORCE_ERROR')) {
             throw new Error('Forced parsing error for test')
           }
@@ -1028,10 +1033,10 @@ More regular text.
 
       // Force module reload to pick up the mock
       vi.resetModules()
-      const { remarkGitHubAlerts } = await import('../src/index')
+      const { remarkGitHubAlerts: reloadedPlugin } = await import('../src/index')
 
       const result = await remark()
-        .use(remarkGitHubAlerts, {
+        .use(reloadedPlugin, {
           mode: 'component',
           alerts: {
             note: {
@@ -1042,7 +1047,7 @@ More regular text.
         .use(remarkRehype, { allowDangerousHtml: true })
         .use(rehypeStringify, { allowDangerousHtml: true })
         .process(markdown)
-        .then(result => result.toString())
+        .then(file => file.toString())
 
       expect(consoleSpy).toHaveBeenCalledWith(
         'Invalid HTML in icon configuration, skipping icon:',
@@ -1065,9 +1070,9 @@ More regular text.
 > Test content.`
 
       // Mock fromHtml to throw for testing error paths in HTML mode
-      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
-      vi.doMock('hast-util-from-html', () => ({
-        fromHtml: vi.fn(input => {
+      const { fromHtml: originalFromHtml } = await import('hast-util-from-html')
+      vi.doMock(import('hast-util-from-html'), () => ({
+        fromHtml: vi.fn<typeof originalFromHtml>(input => {
           if (typeof input === 'string' && input.includes('FORCE_ERROR_HTML')) {
             throw new Error('Forced parsing error for HTML test')
           }
@@ -1077,10 +1082,10 @@ More regular text.
 
       // Force module reload to pick up the mock
       vi.resetModules()
-      const { remarkGitHubAlerts } = await import('../src/index')
+      const { remarkGitHubAlerts: reloadedPlugin } = await import('../src/index')
 
       const result = await remark()
-        .use(remarkGitHubAlerts, {
+        .use(reloadedPlugin, {
           mode: 'html',
           alerts: {
             note: {
@@ -1091,7 +1096,7 @@ More regular text.
         .use(remarkRehype, { allowDangerousHtml: true })
         .use(rehypeStringify, { allowDangerousHtml: true })
         .process(markdown)
-        .then(result => result.toString())
+        .then(file => file.toString())
 
       expect(consoleSpy).toHaveBeenCalledWith(
         'Invalid HTML in icon configuration, skipping icon:',
@@ -1110,14 +1115,15 @@ More regular text.
 > Test content.`
 
       // Mock fromHtml to return a tree with no children to trigger the return [] path
-      const originalFromHtml = (await import('hast-util-from-html')).fromHtml
-      vi.doMock('hast-util-from-html', () => ({
-        fromHtml: vi.fn(input => {
+      const { fromHtml: originalFromHtml } = await import('hast-util-from-html')
+      vi.doMock(import('hast-util-from-html'), () => ({
+        fromHtml: vi.fn<typeof originalFromHtml>(input => {
           if (typeof input === 'string' && input.includes('NO_CHILDREN')) {
             // Return a valid tree structure but with no children
             return {
               type: 'root',
-              children: [], // Empty children array
+              // Empty children array
+              children: [],
             }
           }
           return originalFromHtml(input)
@@ -1126,10 +1132,10 @@ More regular text.
 
       // Force module reload to pick up the mock
       vi.resetModules()
-      const { remarkGitHubAlerts } = await import('../src/index')
+      const { remarkGitHubAlerts: reloadedPlugin } = await import('../src/index')
 
       const result = await remark()
-        .use(remarkGitHubAlerts, {
+        .use(reloadedPlugin, {
           mode: 'component',
           alerts: {
             note: {
@@ -1140,7 +1146,7 @@ More regular text.
         .use(remarkRehype, { allowDangerousHtml: true })
         .use(rehypeStringify, { allowDangerousHtml: true })
         .process(markdown)
-        .then(result => result.toString())
+        .then(file => file.toString())
 
       expect(result).toContain('markdown-alert')
       expect(result).toContain('data-alert-type="note"')
@@ -1221,7 +1227,7 @@ More regular text.
       expect(result).toContain('<svg>')
       expect(result).toContain('<text>')
       // HTML entities can be rendered as named or numeric entities
-      expect(result).toMatch(/Test (?:&amp;|&#x26;) "quotes" (?:&lt;|&#x3C;)tags(?:&gt;|>)/)
+      expect(result).toMatch(/Test (?:&amp;|&#x26;) "quotes" (?:&lt;|&#x3C;)tags(?:&gt;|>)/u)
       expect(result).toContain('</text>')
       expect(result).toContain('</svg>')
       expect(result).toContain('data-alert-type="warning"')
@@ -1300,7 +1306,8 @@ More regular text.
     })
 
     it('should validate that malformed SVG produces expected fallback behavior', async () => {
-      const malformedSvg = '<svg><rect><invalid-nesting><path></svg>' // Intentionally malformed
+      // Intentionally malformed
+      const malformedSvg = '<svg><rect><invalid-nesting><path></svg>'
       const markdown = `> [!NOTE]
 > Malformed SVG test.`
 
@@ -1392,15 +1399,19 @@ More regular text.
       // Test various empty/whitespace scenarios
       const emptyTests = ['', '   ', '\n\t   \n', null, undefined]
 
-      for (const emptyValue of emptyTests) {
-        const result = await processMarkdownComponent(markdown, {
-          alerts: {
-            note: {
-              iconElementHtml: emptyValue as string | null | undefined,
+      const results = await Promise.all(
+        emptyTests.map(emptyValue =>
+          processMarkdownComponent(markdown, {
+            alerts: {
+              note: {
+                iconElementHtml: emptyValue as string | null | undefined,
+              },
             },
-          },
-        })
+          })
+        )
+      )
 
+      for (const result of results) {
         // Should create alert without icon
         expect(result).toContain('markdown-alert')
         expect(result).toContain('data-alert-type="note"')

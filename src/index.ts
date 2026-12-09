@@ -126,7 +126,7 @@ type HtmlElement =
   | 'slot'
   | 'template'
 
-export type AlertConfig = {
+export interface AlertConfig {
   iconElementHtml: string
   tags: {
     container: HtmlElement
@@ -142,7 +142,7 @@ export type AlertConfig = {
   }
 }
 
-export type AlertsConfig = {
+export interface AlertsConfig {
   note?: PartialDeep<AlertConfig>
   tip?: PartialDeep<AlertConfig>
   important?: PartialDeep<AlertConfig>
@@ -152,7 +152,7 @@ export type AlertsConfig = {
 
 export type RenderMode = 'html' | 'component' | 'auto'
 
-export type RemarkGitHubAlertsOptions = {
+export interface RemarkGitHubAlertsOptions {
   alerts?: AlertsConfig
   defaultConfig?: PartialDeep<AlertConfig>
   mode?: RenderMode
@@ -194,26 +194,28 @@ function isAlertBlockquote(node: Blockquote): {
     return { isAlert: false }
   }
 
-  const firstChild = node.children[0]
+  const [firstChild] = node.children
   if (!firstChild || firstChild.type !== 'paragraph') {
     return { isAlert: false }
   }
 
-  const firstTextNode = firstChild.children[0]
+  const [firstTextNode] = firstChild.children
   if (!firstTextNode || firstTextNode.type !== 'text') {
     return { isAlert: false }
   }
 
   const text = firstTextNode.value
   const firstLine = text.split('\n')[0] || ''
-  const alertMatch = firstLine.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$/)
+  const alertMatch = firstLine.match(
+    /^\[!(?<type>NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(?<title>.*))?$/u
+  )
 
   if (!alertMatch) {
     return { isAlert: false }
   }
 
-  const alertType = alertMatch[1] as AlertType
-  const customTitle = alertMatch[2]?.trim()
+  const alertType = alertMatch.groups?.['type'] as AlertType
+  const customTitle = alertMatch.groups?.['title']?.trim()
 
   return {
     isAlert: true,
@@ -225,7 +227,9 @@ function isAlertBlockquote(node: Blockquote): {
 // Removed: Using hast-util-to-html instead of custom escapeHtml function
 
 function detectRenderMode(file?: VFile): RenderMode {
-  if (!file) return 'html'
+  if (!file) {
+    return 'html'
+  }
 
   const data = file.data || {}
 
@@ -317,7 +321,8 @@ function createAlertComponent(
               hProperties: {
                 className: config.classNames.icon,
               },
-              hChildren: iconChildren, // Place HAST nodes in data.hChildren
+              // Place HAST nodes in data.hChildren
+              hChildren: iconChildren,
             },
           }),
           u('text', title),
@@ -378,7 +383,7 @@ function createAlertHtml(
 
   const contentElement = h(config.tags.content, { class: config.classNames.content })
   // Manually add raw content to avoid hastscript type issues
-  ;(contentElement as unknown as { children: Array<{ type: string; value: string }> }).children = [
+  ;(contentElement as unknown as { children: { type: string; value: string }[] }).children = [
     { type: 'raw', value: content },
   ]
 
@@ -398,7 +403,9 @@ function mergeConfig(
   defaultConfig: AlertConfig,
   userConfig?: PartialDeep<AlertConfig>
 ): AlertConfig {
-  if (!userConfig) return defaultConfig
+  if (!userConfig) {
+    return defaultConfig
+  }
 
   return {
     iconElementHtml: userConfig.iconElementHtml ?? defaultConfig.iconElementHtml,
@@ -421,12 +428,12 @@ function processBlockquoteContent(node: Blockquote): Blockquote['children'] {
   const firstParagraph = node.children[0] as Paragraph
   const firstTextNode = firstParagraph.children[0] as Text
   const alertDeclarationMatch = firstTextNode.value.match(
-    /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+.*)?$/
+    /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+.*)?$/u
   )
 
   if (alertDeclarationMatch) {
     const remainingText = firstTextNode.value
-      .replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/, '')
+      .replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/u, '')
       .trim()
 
     if (remainingText) {
@@ -449,10 +456,14 @@ export function processBlockquoteAsComponent(
   baseConfig: AlertConfig,
   alerts: AlertsConfig
 ): boolean {
-  if (!parent || typeof index !== 'number') return false
+  if (!parent || typeof index !== 'number') {
+    return false
+  }
 
   const alertInfo = isAlertBlockquote(node)
-  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) return false
+  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) {
+    return false
+  }
 
   const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
   const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
@@ -484,10 +495,14 @@ export function processBlockquoteAsHtml(
   baseConfig: AlertConfig,
   alerts: AlertsConfig
 ): boolean {
-  if (!parent || typeof index !== 'number') return false
+  if (!parent || typeof index !== 'number') {
+    return false
+  }
 
   const alertInfo = isAlertBlockquote(node)
-  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) return false
+  if (!alertInfo.isAlert || !alertInfo.type || !alertInfo.title) {
+    return false
+  }
 
   const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
   const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
