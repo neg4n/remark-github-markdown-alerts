@@ -285,6 +285,82 @@ describe(remarkGitHubAlerts, () => {
     })
   })
 
+  describe('alert body after the declaration line', () => {
+    it('should keep the space before inline markup (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!NOTE]\n> is **bold**')
+
+      expect(result).toContain('<p>is <strong>bold</strong></p>')
+    })
+
+    it('should keep the space before inline code (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!TIP]\n> run `pnpm i` first')
+
+      expect(result).toContain('<p>run <code>pnpm i</code> first</p>')
+    })
+
+    it('should keep the space before inline markup (HTML mode)', async () => {
+      const result = await processMarkdown('> [!NOTE]\n> is **bold**')
+
+      expect(result).toContain('<p>is bold</p>')
+    })
+
+    it('should keep the custom title out of the body (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!NOTE] Title\n> body')
+
+      expect(result).toContain('<p>body</p>')
+      expect(result).not.toContain('[!NOTE]')
+    })
+
+    it('should keep the custom title out of the body (HTML mode)', async () => {
+      const result = await processMarkdown('> [!NOTE] Title\n> body')
+
+      expect(result).toContain('<p>body</p>')
+      expect(result).not.toContain('[!NOTE]')
+    })
+
+    it('should remove the marker from a body of several lines (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!NOTE]\n> line one\n> line two')
+
+      expect(result).toContain('<p>line one\nline two</p>')
+      expect(result).not.toContain('[!NOTE]')
+    })
+
+    it('should remove the marker from a body of several lines (HTML mode)', async () => {
+      const result = await processMarkdown('> [!NOTE]\n> line one\n> line two')
+
+      expect(result).toContain('<p>line one\nline two</p>')
+      expect(result).not.toContain('[!NOTE]')
+    })
+
+    it('should drop the hard break that ends the declaration line (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!NOTE] Title  \n> is **bold**')
+
+      expect(result).toContain('<p>is <strong>bold</strong></p>')
+      expect(result).not.toContain('<br>')
+    })
+
+    it('should drop the hard break that ends a declaration without a title', async () => {
+      const result = await processMarkdownComponent('> [!NOTE]  \n> body')
+
+      expect(result).toContain('<p>body</p>')
+      expect(result).not.toContain('<br>')
+    })
+
+    it('should render no body for a title without content (Component mode)', async () => {
+      const result = await processMarkdownComponent('> [!NOTE] Title')
+
+      expect(result).toContain('Title')
+      expect(result).not.toContain('<p>')
+    })
+
+    it('should render no body for a title without content (HTML mode)', async () => {
+      const result = await processMarkdown('> [!NOTE] Title')
+
+      expect(result).toContain('Title')
+      expect(result).not.toContain('<p>')
+    })
+  })
+
   describe('multi-line content', () => {
     it('should handle multi-line alert content', async () => {
       const markdown = `> [!NOTE]
