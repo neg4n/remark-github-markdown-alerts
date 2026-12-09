@@ -60,7 +60,7 @@
     "hast-util-from-html": "^2.1.0",
     "hast-util-to-html": "^9.0.7",
     "hastscript": "^9.0.3",
-    "mdast-util-to-string": "^4.0.0",
+    "mdast-util-to-hast": "^13.2.2",
     "unist-builder": "^4.0.0",
     "unist-util-visit": "^5.2.0"
   },

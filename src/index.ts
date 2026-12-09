@@ -1,9 +1,9 @@
-import type { ElementContent } from 'hast'
+import type { ElementContent, Nodes as HastNodes } from 'hast'
 import { fromHtml } from 'hast-util-from-html'
 import { toHtml } from 'hast-util-to-html'
 import { h } from 'hastscript'
-import type { Blockquote, Html, Paragraph, Root, Text } from 'mdast'
-import { toString as mdastToString } from 'mdast-util-to-string'
+import type { Blockquote, Definition, Html, Nodes, Paragraph, Root, Text } from 'mdast'
+import { toHast } from 'mdast-util-to-hast'
 import type { Plugin } from 'unified'
 import { u } from 'unist-builder'
 import { visit } from 'unist-util-visit'
@@ -251,8 +251,6 @@ function detectRenderMode(file?: VFile): RenderMode {
   return 'html'
 }
 
-// Removed: Using mdast-util-to-string instead of custom extractTextContent function
-
 function parseIconHtml(iconHtml: string): ElementContent[] {
   if (!iconHtml || !iconHtml.trim()) {
     return []
@@ -275,6 +273,24 @@ function parseIconHtml(iconHtml: string): ElementContent[] {
     console.warn('Invalid HTML in icon configuration, skipping icon:', error)
     return []
   }
+}
+
+// The content element as an mdast node that remark-rehype turns into
+// `tags.content`. Component mode leaves it in the tree and HTML mode converts
+// it with the same handlers, so both modes render the same body.
+function createContentNode(children: Blockquote['children'], config: AlertConfig) {
+  return u(
+    config.tags.content,
+    {
+      data: {
+        hName: config.tags.content,
+        hProperties: {
+          className: config.classNames.content,
+        },
+      },
+    },
+    children
+  )
 }
 
 function createAlertComponent(
@@ -331,18 +347,7 @@ function createAlertComponent(
           u('text', title),
         ]
       ),
-      u(
-        config.tags.content,
-        {
-          data: {
-            hName: config.tags.content,
-            hProperties: {
-              className: config.classNames.content,
-            },
-          },
-        },
-        children
-      ),
+      createContentNode(children, config),
     ]
   )
 }
@@ -350,7 +355,7 @@ function createAlertComponent(
 function createAlertHtml(
   type: AlertType,
   title: string,
-  content: string,
+  contentElement: HastNodes,
   config: AlertConfig
 ): string {
   const alertTypeKey = type.toLowerCase() as Lowercase<AlertType>
@@ -383,12 +388,6 @@ function createAlertHtml(
     h(config.tags.icon, { class: config.classNames.icon }, iconElements),
     title,
   ])
-
-  const contentElement = h(config.tags.content, { class: config.classNames.content })
-  // Manually add raw content to avoid hastscript type issues
-  ;(contentElement as unknown as { children: { type: string; value: string }[] }).children = [
-    { type: 'raw', value: content },
-  ]
 
   // For HTML mode, don't include data attributes (as expected by tests)
   const containerElement = h(
@@ -496,7 +495,8 @@ export function processBlockquoteAsHtml(
   index: number | undefined,
   parent: unknown,
   baseConfig: AlertConfig,
-  alerts: AlertsConfig
+  alerts: AlertsConfig,
+  definitions: Definition[] = []
 ): boolean {
   if (!parent || typeof index !== 'number') {
     return false
@@ -510,21 +510,13 @@ export function processBlockquoteAsHtml(
   const alertTypeKey = alertInfo.type.toLowerCase() as keyof AlertsConfig
   const alertConfig = mergeConfig(baseConfig, alerts[alertTypeKey])
 
-  processBlockquoteContent(node)
+  const body = processBlockquoteContent(node)
+  // The definitions come first so that reference links in the body resolve.
+  // They render nothing. The node type is custom, so mdast's types do not know it.
+  const contentNode = createContentNode([...definitions, ...body], alertConfig) as unknown as Nodes
+  const contentElement = toHast(contentNode, { allowDangerousHtml: true })
 
-  const contentHtml = node.children
-    .map(child => {
-      if (child.type === 'paragraph') {
-        // Use mdast-util-to-string instead of custom extractTextContent
-        const textContent = mdastToString(child)
-        // Use hastscript and hast-util-to-html for proper HTML generation
-        return toHtml(h('p', textContent))
-      }
-      return ''
-    })
-    .join('\n    ')
-
-  const alertHtml = createAlertHtml(alertInfo.type, alertInfo.title, contentHtml, alertConfig)
+  const alertHtml = createAlertHtml(alertInfo.type, alertInfo.title, contentElement, alertConfig)
 
   // Use unist-builder for consistent node creation
   const htmlNode = u('html', alertHtml) as Html
@@ -547,12 +539,13 @@ export function processBlockquote(
   parent: unknown,
   baseConfig: AlertConfig,
   alerts: AlertsConfig,
-  mode: RenderMode = 'html'
+  mode: RenderMode = 'html',
+  definitions: Definition[] = []
 ): boolean {
   if (mode === 'component') {
     return processBlockquoteAsComponent(node, index, parent, baseConfig, alerts)
   }
-  return processBlockquoteAsHtml(node, index, parent, baseConfig, alerts)
+  return processBlockquoteAsHtml(node, index, parent, baseConfig, alerts, definitions)
 }
 
 export const remarkGitHubAlerts: Plugin<[RemarkGitHubAlertsOptions?], Root> = (options = {}) => {
@@ -562,8 +555,16 @@ export const remarkGitHubAlerts: Plugin<[RemarkGitHubAlertsOptions?], Root> = (o
   return (tree, file) => {
     const renderMode = mode === 'auto' ? detectRenderMode(file) : mode
 
+    // HTML mode converts each body on its own, away from the document's definitions.
+    const definitions: Definition[] = []
+    if (renderMode === 'html') {
+      visit(tree, 'definition', definition => {
+        definitions.push(definition)
+      })
+    }
+
     visit(tree, 'blockquote', (node: Blockquote, index, parent) => {
-      processBlockquote(node, index, parent, baseConfig, alerts, renderMode)
+      processBlockquote(node, index, parent, baseConfig, alerts, renderMode, definitions)
     })
 
     return tree
