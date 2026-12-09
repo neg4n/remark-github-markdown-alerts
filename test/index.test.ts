@@ -1,6 +1,7 @@
 import type { Blockquote } from 'mdast'
 import rehypeStringify from 'rehype-stringify'
 import { remark } from 'remark'
+import remarkGfm from 'remark-gfm'
 import remarkRehype from 'remark-rehype'
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -27,6 +28,12 @@ function processMarkdownComponent(markdown: string, options?: RemarkGitHubAlerts
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown)
     .then(file => file.toString())
+}
+
+function alertContent(html: string) {
+  return /markdown-alert-content">(?<content>[\s\S]*)<\/div><\/div>/u.exec(html)?.groups?.[
+    'content'
+  ]
 }
 
 function processMarkdownWithFileData(
@@ -301,7 +308,7 @@ describe(remarkGitHubAlerts, () => {
     it('should keep the space before inline markup (HTML mode)', async () => {
       const result = await processMarkdown('> [!NOTE]\n> is **bold**')
 
-      expect(result).toContain('<p>is bold</p>')
+      expect(result).toContain('<p>is <strong>bold</strong></p>')
     })
 
     it('should keep the custom title out of the body (Component mode)', async () => {
@@ -361,6 +368,91 @@ describe(remarkGitHubAlerts, () => {
     })
   })
 
+  describe('body content (HTML mode)', () => {
+    it.each([
+      ['bold', '> [!NOTE]\n> this is **bold**', '<p>this is <strong>bold</strong></p>'],
+      [
+        'emphasis, inline code and a link',
+        '> [!TIP]\n> *em* `code` [link](https://example.com)',
+        '<p><em>em</em> <code>code</code> <a href="https://example.com">link</a></p>',
+      ],
+      [
+        'a list',
+        '> [!NOTE]\n> text\n>\n> - a\n> - b',
+        '<p>text</p><ul>\n<li>a</li>\n<li>b</li>\n</ul>',
+      ],
+      [
+        'a code block',
+        '> [!TIP]\n> Run:\n>\n> ```sh\n> pnpm i\n> ```',
+        '<p>Run:</p><pre><code class="language-sh">pnpm i\n</code></pre>',
+      ],
+      ['several paragraphs', '> [!NOTE]\n> First.\n>\n> Second.', '<p>First.</p><p>Second.</p>'],
+      [
+        'a nested blockquote',
+        '> [!NOTE]\n> outer\n>\n> > inner',
+        '<p>outer</p><blockquote>\n<p>inner</p>\n</blockquote>',
+      ],
+      ['inline HTML', '> [!NOTE]\n> a <kbd>K</kbd> key', '<p>a <kbd>K</kbd> key</p>'],
+      [
+        'a reference link',
+        '> [!NOTE]\n> see [the docs][docs]\n\n[docs]: https://example.com/docs',
+        '<p>see <a href="https://example.com/docs">the docs</a></p>',
+      ],
+    ])('should keep %s, as component mode does', async (_name, markdown, expected) => {
+      const html = await processMarkdown(markdown, { mode: 'html' })
+      const component = await processMarkdownComponent(markdown)
+
+      expect(alertContent(html)).toBe(expected)
+      expect(alertContent(component)).toBe(expected)
+    })
+
+    it('should keep a table when remark-gfm is in the pipeline', async () => {
+      const markdown = '> [!NOTE]\n> | a | b |\n> | - | - |\n> | 1 | 2 |'
+      const result = await remark()
+        .use(remarkGfm)
+        .use(remarkGitHubAlerts, { mode: 'html' })
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(rehypeStringify, { allowDangerousHtml: true })
+        .process(markdown)
+        .then(file => file.toString())
+
+      expect(alertContent(result)).toContain('<table>')
+      expect(alertContent(result)).toContain('<td>1</td>')
+    })
+
+    it('should render the default mode as HTML mode', async () => {
+      const markdown = '> [!NOTE]\n> text\n>\n> - a\n> - b'
+
+      await expect(processMarkdown(markdown)).resolves.toBe(
+        await processMarkdown(markdown, { mode: 'html' })
+      )
+      expect(alertContent(await processMarkdown(markdown))).toContain('<li>a</li>')
+    })
+
+    it('should leave the wrapper as it was', async () => {
+      const result = await processMarkdown('> [!NOTE]\n> this is **bold**', { mode: 'html' })
+
+      expect(result).toBe(
+        '<div class="markdown-alert markdown-alert-note"><div class="markdown-alert-title"><span class="markdown-alert-icon"></span>Note</div><div class="markdown-alert-content"><p>this is <strong>bold</strong></p></div></div>'
+      )
+    })
+
+    it('should leave a customized wrapper as it was', async () => {
+      const result = await processMarkdown('> [!WARNING] Careful\n> this is **bold**', {
+        mode: 'html',
+        defaultConfig: {
+          iconElementHtml: '<i class="icon"></i>',
+          tags: { container: 'aside', icon: 'i', title: 'h4', content: 'section' },
+          classNames: { container: 'callout', icon: 'ic', title: 'tt', content: 'cc' },
+        },
+      })
+
+      expect(result).toBe(
+        '<aside class="callout callout-warning"><h4 class="tt"><i class="ic"><i class="icon"></i></i>Careful</h4><section class="cc"><p>this is <strong>bold</strong></p></section></aside>'
+      )
+    })
+  })
+
   describe('multi-line content', () => {
     it('should handle multi-line alert content', async () => {
       const markdown = `> [!NOTE]
@@ -399,8 +491,7 @@ describe(remarkGitHubAlerts, () => {
       expect(result).toContain('markdown-alert')
       expect(result).toContain('Regular paragraph content.')
       expect(result).toContain('Another paragraph.')
-      // Code block should be filtered out (returns empty string)
-      expect(result).not.toContain('code block content')
+      expect(result).toContain('<pre><code>code block content\n</code></pre>')
     })
   })
 
