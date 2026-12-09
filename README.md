@@ -313,6 +313,8 @@ Traditional HTML structure optimized for static sites and server-side rendering:
 </div>
 ```
 
+The plugin converts the body to HTML itself, with the default `remark-rehype` handlers, so it renders the same content as component mode. Custom `remark-rehype` handlers do not reach it, and a footnote reference inside an alert gets no entry in the footnotes section. Use component mode if you need either.
+
 ### Component Mode Output
 
 Enhanced structure optimized for react-markdown and MDX with additional metadata:
