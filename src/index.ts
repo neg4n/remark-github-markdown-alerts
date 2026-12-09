@@ -427,26 +427,26 @@ function mergeConfig(
   }
 }
 
+// The first line of the first text node is the declaration: the marker and an
+// optional title. Everything after it is the body, kept as written.
 function processBlockquoteContent(node: Blockquote): Blockquote['children'] {
   const firstParagraph = node.children[0] as Paragraph
   const firstTextNode = firstParagraph.children[0] as Text
-  const alertDeclarationMatch = firstTextNode.value.match(
-    /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+.*)?$/u
-  )
+  const declarationEnd = firstTextNode.value.indexOf('\n')
+  const body = declarationEnd === -1 ? '' : firstTextNode.value.slice(declarationEnd + 1)
 
-  if (alertDeclarationMatch) {
-    const remainingText = firstTextNode.value
-      .replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/u, '')
-      .trim()
+  if (body) {
+    firstTextNode.value = body
+    return node.children
+  }
 
-    if (remainingText) {
-      firstTextNode.value = remainingText
-    } else {
-      firstParagraph.children.shift()
-      if (firstParagraph.children.length === 0) {
-        node.children.shift()
-      }
-    }
+  firstParagraph.children.shift()
+  // Trailing spaces turn the end of the declaration line into a hard break.
+  if (firstParagraph.children[0]?.type === 'break') {
+    firstParagraph.children.shift()
+  }
+  if (firstParagraph.children.length === 0) {
+    node.children.shift()
   }
 
   return node.children
