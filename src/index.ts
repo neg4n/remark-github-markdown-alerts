@@ -4,7 +4,6 @@ import { toHtml } from 'hast-util-to-html'
 import { h } from 'hastscript'
 import type { Blockquote, Html, Paragraph, Root, Text } from 'mdast'
 import { toString as mdastToString } from 'mdast-util-to-string'
-import type { PartialDeep } from 'type-fest'
 import type { Plugin } from 'unified'
 import { u } from 'unist-builder'
 import { visit } from 'unist-util-visit'
@@ -142,19 +141,23 @@ export interface AlertConfig {
   }
 }
 
+type DeepPartial<T> = {
+  [Key in keyof T]?: T[Key] extends object ? DeepPartial<T[Key]> : T[Key]
+}
+
 export interface AlertsConfig {
-  note?: PartialDeep<AlertConfig>
-  tip?: PartialDeep<AlertConfig>
-  important?: PartialDeep<AlertConfig>
-  warning?: PartialDeep<AlertConfig>
-  caution?: PartialDeep<AlertConfig>
+  note?: DeepPartial<AlertConfig>
+  tip?: DeepPartial<AlertConfig>
+  important?: DeepPartial<AlertConfig>
+  warning?: DeepPartial<AlertConfig>
+  caution?: DeepPartial<AlertConfig>
 }
 
 export type RenderMode = 'html' | 'component' | 'auto'
 
 export interface RemarkGitHubAlertsOptions {
   alerts?: AlertsConfig
-  defaultConfig?: PartialDeep<AlertConfig>
+  defaultConfig?: DeepPartial<AlertConfig>
   mode?: RenderMode
 }
 
@@ -401,7 +404,7 @@ function createAlertHtml(
 
 function mergeConfig(
   defaultConfig: AlertConfig,
-  userConfig?: PartialDeep<AlertConfig>
+  userConfig?: DeepPartial<AlertConfig>
 ): AlertConfig {
   if (!userConfig) {
     return defaultConfig
