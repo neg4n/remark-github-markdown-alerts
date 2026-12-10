@@ -333,7 +333,14 @@ Enhanced structure optimized for react-markdown and MDX with additional metadata
 
 # License
 
-The MIT License
+<!-- promat:spec:license legal
+config|license=MIT|holder="Igor Klepacki, trading as Enfour Digital"|since=2025
+-->
+<!-- promat:begin:license legal -->
+
+Released under the [MIT](LICENSE) license. Copyright © 2025–2026 Igor Klepacki, trading as Enfour Digital.
+
+<!-- promat:end:license legal -->
 
 [unified]: https://github.com/unifiedjs/unified
 [react-markdown]: https://github.com/remarkjs/react-markdown
