@@ -1,5 +1,17 @@
 # remark-github-markdown-alerts
 
+<!-- promat:spec:badges top
+config|style=flat-square
+npm-downloads|package=remark-github-markdown-alerts|period=year
+github-license|repository=neg4n/remark-github-markdown-alerts
+coverage|repository=neg4n/remark-github-markdown-alerts
+-->
+<!-- promat:begin:badges top -->
+
+<a href="https://www.npmjs.com/package/remark-github-markdown-alerts"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/npm/dy/remark-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/npm/dy/remark-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /><img alt="Yearly npm downloads for the remark-github-markdown-alerts library" src="https://img.shields.io/npm/dy/remark-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505" /></picture></a> <a href="https://github.com/neg4n/remark-github-markdown-alerts/blob/HEAD/LICENSE"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/license/neg4n/remark-github-markdown-alerts?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=license&logo=github&logoColor=111111" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/neg4n/remark-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /><img alt="License information for neg4n/remark-github-markdown-alerts" src="https://img.shields.io/github/license/neg4n/remark-github-markdown-alerts?style=flat-square&color=111111&labelColor=050505&label=license&logo=github&logoColor=f5f5f5" /></picture></a> <a href="https://github.com/neg4n/remark-github-markdown-alerts/blob/badges/coverage.json"><picture><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=f5f5f5&labelColor=e5e5e5&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fremark-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fremark-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /><img alt="Test coverage for neg4n/remark-github-markdown-alerts" src="https://img.shields.io/badge/dynamic/json?style=flat-square&color=111111&labelColor=050505&label=coverage&url=https%3A%2F%2Fraw.githubusercontent.com%2Fneg4n%2Fremark-github-markdown-alerts%2Fbadges%2Fcoverage.json&query=%24.lines&suffix=%25" /></picture></a>
+
+<!-- promat:end:badges top -->
+
 Transform GitHub-style markdown alerts into HTML using the [unified][unified] ecosystem
 
 > **Why this package over [jaywcjlove/remark-github-blockquote-alert][alternative]?**  
@@ -19,15 +31,33 @@ Transform GitHub-style markdown alerts into HTML using the [unified][unified] ec
 
 ## Installation
 
+<!-- promat:spec:install install
+config|from=package.json
+-->
+<!-- promat:begin:install install -->
+
 ```sh
-npm i remark-github-markdown-alerts
-# or
-yarn add remark-github-markdown-alerts
-# or
+npm install remark-github-markdown-alerts
+```
+
+<details>
+<summary>pnpm, yarn, bun</summary>
+
+```sh
 pnpm add remark-github-markdown-alerts
-# or
+```
+
+```sh
+yarn add remark-github-markdown-alerts
+```
+
+```sh
 bun add remark-github-markdown-alerts
 ```
+
+</details>
+
+<!-- promat:end:install install -->
 
 ## Rendering Modes
 
@@ -331,7 +361,18 @@ Enhanced structure optimized for react-markdown and MDX with additional metadata
 </div>
 ```
 
-# License
+## Contributors
+
+<!-- promat:spec:contributors people
+config|repository=neg4n/remark-github-markdown-alerts
+-->
+<!-- promat:begin:contributors people -->
+
+[![Contributors to neg4n/remark-github-markdown-alerts](https://contrib.rocks/image?repo=neg4n%2Fremark-github-markdown-alerts)](https://github.com/neg4n/remark-github-markdown-alerts/graphs/contributors)
+
+<!-- promat:end:contributors people -->
+
+## License
 
 <!-- promat:spec:license legal
 config|license=MIT|holder="Igor Klepacki, trading as Enfour Digital"|since=2025
